@@ -25,17 +25,18 @@ Ohne uv: `pip install jupyterlab requests pymupdf pillow`, dann `jupyter lab`. D
 
 ```bash
 uv run docs/beispiele/pdf_anonymisieren.py akte1.pdf akte2.pdf
-uv run docs/beispiele/pdf_anonymisieren.py ordner/ --out ergebnis --dpi 200
+uv run docs/beispiele/pdf_anonymisieren.py ordner/ --out ergebnis
 ```
 
-Je PDF entstehen `<name>.anonymisiert.pdf` (geschwärzt, nur noch als Bild) und `<name>.mapping.json` (Platzhalter → Originalwert je Seite).
+Je PDF entstehen `<name>.anonymisiert.pdf` (geschwärzt, nur noch als Bild) und `<name>.mapping.json` (Platzhalter → Originalwert für das ganze Dokument).
 
-Ablauf: Seite als PNG rendern (PyMuPDF) → `POST /api/v1/sanitize/image` → geschwärztes PNG aus `sanitized_image_base64` dekodieren → zu PDF zusammensetzen.
+Ablauf: PDF per Multipart an `POST /api/v1/sanitize/documents` → der Server liest pro Seite die Textebene oder macht OCR und liefert die maskierten Seiten als PNG zurück → das Skript setzt daraus die neue PDF zusammen. Das `mapping` gilt für das ganze Dokument.
 
 ## Hinweise
 
 - **Fail-Closed:** Bei einem Fehler (`raise_for_status`) wird die Seite nie unverändert weitergegeben.
 - **Datenschutz:** Die `mapping.json` enthält Klartext. Wie die Originale behandeln.
-- **Platzhalter** beginnen pro Seite bei `_1`, da jede Seite ein eigener Aufruf ist.
+- **Platzhalter** sind über das ganze Dokument durchnummeriert (dieselbe Person = derselbe Platzhalter auf allen Seiten).
+- **Geschwindigkeit:** ca. 0,5 s pro Seite mit Textebene, ca. 1,5 s pro gescannter Seite (GPU). Seiten mit größeren eingebetteten Bildern werden mit OCR gelesen, weil Bilder Text enthalten können, den die Textebene nicht kennt.
 - **Beta:** Geschwärzte Dateien vor der Weitergabe prüfen. Die anonymisierte PDF ist ein reines Bild, der Text ist nicht mehr auswählbar.
-- **Auflösung:** `--dpi 150` ist ein guter Start. Kleine Schrift braucht 200 oder mehr, kostet aber Zeit.
+- **Auflösung:** Der Server rendert mit `ENTITYGUARD_DOCUMENT_DPI` (Standard 150).

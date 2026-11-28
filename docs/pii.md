@@ -28,24 +28,26 @@ flowchart TD
     G --> T["record_trace()<br>nur Metadaten, kein Text"]
 ```
 
-## Bild-Pipeline (`/api/v1/sanitize/image`)
+## Dokument-Pipeline (`/api/v1/sanitize/documents`)
 
-Bilder werden **nur im Speicher** verarbeitet und nie gespeichert. Der
-Ablauf:
+PDFs und Bilder werden **nur im Speicher** verarbeitet und nie gespeichert. Ein
+Bild ist ein Dokument mit einer Seite. Der Ablauf:
 
 ```mermaid
 flowchart TD
-    A([Bild als Base64]) --> B["POST /api/v1/sanitize/image"]
+    A([PDF oder Bild<br>Multipart-Upload]) --> B["POST /api/v1/sanitize/documents"]
     B --> C{"API-Key gültig?"}
     C -- Nein --> Z["HTTP 401<br>fail-closed"]
-    C -- Ja --> D["Bild validieren<br>PNG/JPEG/WebP, Größen-/Pixel-Limits, EXIF entfernen"]
-    D --> E["OCR<br>Tesseract (CPU) oder RapidOCR (GPU/CPU)"]
-    E --> F["OCR-Text + Zeilen-/Wortboxen"]
-    F --> G["CustomAnalyzer.analyze_text()"]
-    G --> H["Entitäten auf Boxen abbilden<br>Standard: ganze OCR-Zeile"]
-    H --> I["Boxen schwarz überdecken"]
-    I --> J["PNG → Base64"]
-    J --> K["Antwort: Bild + OCR-Text + mapping + Boxen"]
+    C -- Ja --> D["Datei validieren<br>PDF (Seiten-/Größenlimit, kein Passwort) oder PNG/JPEG/WebP"]
+    D --> E{"Je Seite: brauchbare Textebene<br>und keine großen eingebetteten Bilder?"}
+    E -- Ja --> F["Wörter und Boxen aus dem PDF"]
+    E -- Nein --> G["Seite rendern, OCR<br>Tesseract (CPU) oder RapidOCR (GPU/CPU)"]
+    F --> H["CustomAnalyzer.analyze_text() je Seite"]
+    G --> H
+    H --> I["Platzhalter über das ganze Dokument nummerieren"]
+    I --> J["Entitäten auf Boxen abbilden<br>Standard: ganze OCR-Zeile"]
+    J --> K["Boxen schwarz überdecken<br>optional: OCR-Verifikation"]
+    K --> L["Antwort: maskierte Seiten (PNG oder PDF) + Text + mapping"]
 ```
 
 - **Engine:** `auto` nutzt RapidOCR nur bei verfügbarer CUDA-GPU, sonst

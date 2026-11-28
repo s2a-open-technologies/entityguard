@@ -7,7 +7,7 @@ Alle Bilder entstanden mit Demo-Daten (Anmeldung `admin`, Testinstanz). Ordner: 
 | `benutzer/01-anmeldung.png` | Anmeldeseite | – | Benutzer |
 | `benutzer/02-dashboard.png` | Dashboard mit Navigation | Viewer/Admin | Benutzer |
 | `benutzer/03-sanitize-text.png` | Anonymisieren, Text-Modus mit Ergebnis | Viewer/Admin | Benutzer |
-| `benutzer/04-sanitize-bild.png` | Anonymisieren, Bild-Modus: Original + redigiertes PNG | Viewer/Admin | Benutzer |
+| `benutzer/04-sanitize-bild.png` | Anonymisieren, Dokument-Modus: Original mit Markierungen + redigierte Seite, Seitennavigation | Viewer/Admin | Benutzer |
 | `benutzer/05-howto.png` | Seite API & Handbuch | Viewer/Admin | Benutzer |
 | `administration/02-entitaeten.png` | Entitätenliste | Admin | Administration |
 | `administration/03-api-schluessel.png` | API-Schlüssel mit einmalig angezeigtem Schlüssel (Demo-Schlüssel, gelöscht) | Admin | Administration |

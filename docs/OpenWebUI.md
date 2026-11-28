@@ -347,21 +347,27 @@ Kontext** (System-Prompt, Verlauf, neue Frage) in **einem** Aufruf:
 
 ```python
 """
-title: Sanitizer Filter (ganzer Kontext)
-version: 0.2
+title: EntityGuard Filter (Text + Bilder)
+author: Christopher Abanilla
+version: 0.3
 
-OpenWebUI-Filter fuer EntityGuard: maskiert den GANZEN Kontext in einem Aufruf.
+OpenWebUI-Filter fuer EntityGuard: maskiert den GANZEN Kontext (System-Prompt,
+Verlauf, neue Frage) in einem Aufruf und behandelt zusaetzlich Bilder.
 
-Unterschied zum einfachen Inlet-Filter: Er maskiert nicht nur die letzte Nachricht, sondern den
-GANZEN Kontext (System-Prompt, Verlauf, neue Frage) in EINEM Aufruf. Dadurch
-  * sieht das Modell auch frueher genannte Namen nie im Klartext (OpenWebUI schickt den Verlauf
-    bei jeder Anfrage im Klartext erneut),
-  * vergibt der Dienst im ganzen Kontext eindeutige Platzhalter ([NAME_1], [NAME_2] ...) und
-    liefert EIN Mapping, mit dem outlet() die Antwort zurueckuebersetzt.
-Fail-closed: Ist der Dienst nicht erreichbar oder zerstoert er die Trennmarken, wird die Anfrage
-gestoppt statt unmaskiert weitergeleitet.
+- Text: alle Textteile werden mit Trennmarken zu einem Aufruf verbunden, damit
+  EntityGuard im ganzen Gespraech eindeutige Platzhalter vergibt.
+- Bilder: `image_mode="block"` bricht die Anfrage fail-closed ab.
+  `image_mode="redact"` schickt das Bild als Multipart-Upload an
+  `/api/v1/sanitize/documents`, ersetzt es durch das geschwaerzte PNG und
+  laesst OCR-Fehler die Anfrage stoppen.
+- Antwort: `outlet()` setzt Platzhalter anhand des gemeinsamen `mapping`
+  zurueck. Das LLM sieht die Originalwerte nie.
+
+Ohne erreichbaren Dienst, ohne gueltigen API-Key oder bei einem Fehler wird
+die Anfrage gestoppt (Fail-Closed).
 """
 
+import base64
 import logging
 import re
 from typing import Optional
@@ -373,11 +379,11 @@ logger = logging.getLogger(__name__)
 
 MARKER = "=====#{}====="
 _MARKER_RE = re.compile(r"=====#(\d+)=====")
-TEXT_KEYS = ("sanitized_text", "filtered", "result", "text")  # EntityGuard liefert sanitized_text
+TEXT_KEYS = ("sanitized_text", "filtered", "result", "text")
 
 
 def _slots(messages: list) -> list:
-    """Alle Textstellen der Nachrichten als (Nachricht, Teil-Index oder None); Bilder laufen separat."""
+    """Alle Textstellen der Nachrichten als (Nachricht, Teil-Index oder None)."""
     slots = []
     for message in messages:
         content = message.get("content")
@@ -452,8 +458,14 @@ def _set_image_url(part: dict, url: str) -> None:
         part["image_url"] = {"url": url}
 
 
-def _sanitize_images(messages: list, api_url: str, api_key: str, timeout: float, mode: str) -> None:
-    """Ersetzt Bildteile durch das redigierte PNG (oder blockiert die Anfrage)."""
+def _sanitize_images(
+    messages: list,
+    api_url: str,
+    api_key: str,
+    timeout: float,
+    mode: str,
+) -> None:
+    """Ersetzt Bildteile durch das geschwaerzte PNG oder blockiert die Anfrage."""
     slots = _image_slots(messages)
     if not slots:
         return
@@ -466,17 +478,25 @@ def _sanitize_images(messages: list, api_url: str, api_key: str, timeout: float,
         if not url:
             raise ValueError("Bildteil ohne URL")
         if not url.startswith("data:"):
-            raise ValueError("externe Bild-URLs werden aus Sicherheitsgruenden nicht unterstuetzt")
+            raise ValueError(
+                "externe Bild-URLs werden aus Sicherheitsgruenden nicht unterstuetzt"
+            )
         try:
             header, data = url.split(",", 1)
-        except ValueError as exc:
+            raw = base64.b64decode("".join(data.split()), validate=True)
+        except Exception as exc:
             raise ValueError("ungueltige Bild-Data-URI") from exc
-        mime = header[5:].split(";", 1)[0] if header.startswith("data:") else ""
-        payload = {"image_base64": data, "mime_type": mime, "reuse_placeholders": True}
-        response = requests.post(api_url, json=payload, headers=headers, timeout=timeout)
+        mime = header[5:].split(";", 1)[0] or "application/octet-stream"
+        response = requests.post(
+            api_url,
+            files={"file": ("bild", raw, mime)},
+            data={"output": "images", "reuse_placeholders": "true"},
+            headers=headers,
+            timeout=timeout,
+        )
         response.raise_for_status()
-        result = response.json()
-        redacted = result.get("sanitized_image_base64")
+        pages = response.json().get("pages")
+        redacted = pages[0].get("sanitized_image_base64") if isinstance(pages, list) and pages else None
         if not isinstance(redacted, str) or not redacted:
             raise ValueError("ungueltige Bild-Antwort des Dienstes")
         _set_image_url(part, f"data:image/png;base64,{redacted}")
@@ -487,25 +507,24 @@ def mask_messages(
     api_url: str,
     api_key: str = "",
     timeout: float = 5.0,
-    image_api_url: str = "",
+    documents_api_url: str = "",
     image_mode: str = "block",
     image_timeout: float = 30.0,
 ):
-    """Maskiert alle Text- und Bildstellen in einem Aufruf (veraendert ``messages`` direkt).
+    """Maskiert alle Text- und Bildstellen in einem Aufruf.
 
     Returns:
         Mapping Platzhalter -> Original.
     Raises:
-        Exception: bei jedem Fehler (fail-closed); die Anfrage darf dann nicht weitergehen.
+        Exception: bei jedem Fehler (fail-closed); die Anfrage darf dann nicht
+            weitergehen.
     """
     mapping = {}
     slots = _slots(messages)
     if slots:
         joined = _join([_get(s) for s in slots])
         headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        # Zeitlimit waechst mit der Textlaenge: +1 s je 2000 Zeichen, hoechstens 60 s
         wait = min(60.0, timeout + len(joined) / 2000)
-        # reuse_placeholders: gleicher Wert = gleicher Platzhalter (EntityGuard >= 1.2; aeltere Versionen ignorieren das Feld)
         payload = {"text": joined, "reuse_placeholders": True}
         response = requests.post(api_url, json=payload, headers=headers, timeout=wait)
         response.raise_for_status()
@@ -518,9 +537,13 @@ def mask_messages(
         mapping = data.get("mapping") or {}
         mapping = mapping if isinstance(mapping, dict) else {}
 
-    if not image_api_url:
-        image_api_url = api_url[:-len("/sanitize")] + "/sanitize/image" if api_url.endswith("/sanitize") else api_url
-    _sanitize_images(messages, image_api_url, api_key, image_timeout, image_mode)
+    if not documents_api_url:
+        documents_api_url = (
+            api_url[: -len("/sanitize")] + "/sanitize/documents"
+            if api_url.endswith("/sanitize")
+            else api_url
+        )
+    _sanitize_images(messages, documents_api_url, api_key, image_timeout, image_mode)
     return mapping
 
 
@@ -533,18 +556,44 @@ def restore(text: str, mapping: dict) -> str:
 
 class Filter:
     class Valves(BaseModel):
-        api_url: str = Field(default="http://localhost:9500/api/v1/sanitize", description="Sanitizer-Endpunkt")
-        image_api_url: str = Field(default="http://localhost:9500/api/v1/sanitize/image", description="Bild-Redaktions-Endpunkt")
-        api_key: str = Field(default="", description="API-Key des Dienstes (EntityGuard: unter API-Schlüssel erzeugen)")
-        timeout: int = Field(default=5, description="Grundlimit in Sekunden (waechst mit der Textlaenge)")
-        image_mode: str = Field(default="block", description="block = Bilder ablehnen, redact = Bilder schwärzen")
-        image_timeout: int = Field(default=30, description="Zeitlimit fuer die Bild-OCR in Sekunden")
-        restore_mapping: bool = Field(default=True, description="Platzhalter in der Antwort zurueckuebersetzen")
+        api_url: str = Field(
+            default="http://localhost:9500/api/v1/sanitize",
+            description="Sanitizer-Endpunkt",
+        )
+        documents_api_url: str = Field(
+            default="http://localhost:9500/api/v1/sanitize/documents",
+            description="Dokument-Endpunkt (fuer Bilder im Chat)",
+        )
+        api_key: str = Field(
+            default="",
+            description="API-Key des Dienstes (EntityGuard: unter API-Schluessel erzeugen)",
+        )
+        timeout: int = Field(
+            default=5,
+            description="Grundlimit in Sekunden (waechst mit der Textlaenge)",
+        )
+        image_mode: str = Field(
+            default="block",
+            description="block = Bilder ablehnen, redact = Bilder schwaerzen",
+        )
+        image_timeout: int = Field(
+            default=30,
+            description="Zeitlimit fuer die Bild-OCR in Sekunden",
+        )
+        restore_mapping: bool = Field(
+            default=True,
+            description="Platzhalter in der Antwort zurueckuebersetzen",
+        )
 
     def __init__(self):
         self.valves = self.Valves()
 
-    def inlet(self, body: dict, __metadata__: dict = None, __user__: Optional[dict] = None) -> dict:
+    def inlet(
+        self,
+        body: dict,
+        __metadata__: dict = None,
+        __user__: Optional[dict] = None,
+    ) -> dict:
         messages = body.get("messages") or []
         if not messages:
             return body
@@ -554,13 +603,13 @@ class Filter:
                 self.valves.api_url,
                 self.valves.api_key,
                 self.valves.timeout,
-                self.valves.image_api_url,
+                self.valves.documents_api_url,
                 self.valves.image_mode,
                 self.valves.image_timeout,
             )
         except Exception as e:
             logger.error("Sanitizer fehlgeschlagen: %s", e)
-            raise Exception(f"Privacy stop: Security check failed: {e}")  # stoppt die Anfrage
+            raise Exception(f"Privacy stop: Security check failed: {e}") from e
         if __metadata__ is not None:
             __metadata__["sanitizer_mapping"] = mapping
         return body
@@ -585,7 +634,7 @@ kann sie auf zwei Arten behandeln:
 
 - `image_mode="block"` (Default): Die Anfrage wird fail-closed abgebrochen,
   sobald ein Bild enthalten ist.
-- `image_mode="redact"`: Das Bild wird an `/api/v1/sanitize/image` geschickt,
+- `image_mode="redact"`: Das Bild wird als Multipart-Upload an `/api/v1/sanitize/documents` geschickt,
   dort per OCR gelesen, textuelle PII erkannt und mit schwarzen Boxen
   überdeckt. Der Filter ersetzt den Bildteil durch das redigierte PNG
   (`data:image/png;base64,...`). OCR-Fehler, Timeouts oder ein deaktivierter
@@ -598,7 +647,7 @@ Admin unter **Bild-OCR** konfigurierbar; Umgebungsvariablen
 
 | Valve | Beschreibung | Empfohlener Wert |
 |-------|--------------|------------------|
-| `image_api_url` | URL des Bild-Endpunkts | `http://entityguard:9500/api/v1/sanitize/image` |
+| `documents_api_url` | URL des Dokument-Endpunkts (für Bilder) | `http://entityguard:9500/api/v1/sanitize/documents` |
 | `image_mode` | `block` (Bilder ablehnen) oder `redact` (OCR + Schwärzung) | `redact` für Bild-Chats, sonst `block` |
 | `image_timeout` | Zeitlimit für OCR in Sekunden | `30` |
 
@@ -679,7 +728,7 @@ networks:
 **Filter-Konfiguration in OpenWebUI:**
 
 - `api_url`: `http://entityguard:9500/api/v1/sanitize`
-- `image_api_url`: `http://entityguard:9500/api/v1/sanitize/image`
+- `documents_api_url`: `http://entityguard:9500/api/v1/sanitize/documents`
 - `image_mode`: `block` oder `redact`
 - `api_key`: `eg_…` (unter **API-Schlüssel** im Admin-UI erzeugen)
 - `timeout`: `5`

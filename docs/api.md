@@ -29,7 +29,7 @@ Ohne gültigen, aktiven Schlüssel antwortet die API mit **401**. Das gilt auch,
 |---|---|---|
 | `GET` | `/health` | Erreichbarkeit (ohne Schlüssel) |
 | `POST` | `/api/v1/sanitize` | Text anonymisieren |
-| `POST` | `/api/v1/sanitize/image` | Bild per OCR lesen und schwärzen (Beta) |
+| `POST` | `/api/v1/sanitize/documents` | PDF oder Bild hochladen (Multipart): Textebene oder OCR, maskierte Seiten zurück (Beta) |
 | `POST` | `/api/v1/reload` | Muster/Konfiguration neu laden |
 
 ## `POST /api/v1/sanitize`
@@ -62,54 +62,67 @@ Response `200`:
 - Text außerhalb der Treffer bleibt unverändert.
 - Mehrere Texte in einem Aufruf: Trennmarken **ohne Buchstaben** verwenden (z. B. `=====#1=====`), Buchstabenmarken können als Entität erkannt werden.
 
-## `POST /api/v1/sanitize/image`
+## `POST /api/v1/sanitize/documents`
 
 > **Beta.** Ergebnisse vor der Weitergabe prüfen.
 
-Request:
+Maskiert ein **PDF oder ein Bild** (PNG, JPEG, WebP; ein Bild ist ein Dokument mit einer Seite). Der Server übernimmt alles: Er rendert die Seiten, entscheidet **pro Seite selbst**, ob er den Text aus der Textebene des PDFs liest (schnell, ohne OCR-Fehler) oder per OCR, und liefert die maskierten Seiten als **Bilder** zurück. Das Original, seine Textebene und seine Metadaten verlassen den Server nie.
+
+Upload als `multipart/form-data`:
 
 | Feld | Typ | Pflicht | Beschreibung |
 |---|---|---|---|
-| `image_base64` | string | ja | Base64 oder Data-URI (`data:image/png;base64,...`). PNG, JPEG, WebP |
-| `mime_type` | string | nein | Optionaler Hinweis auf den Typ |
-| `reuse_placeholders` | boolean | nein (`true`) | Gleicher Wert = gleicher Platzhalter im OCR-Text |
+| `file` | Datei | ja | PDF (nicht passwortgeschützt) oder Bild (PNG, JPEG, WebP); der Typ wird am Inhalt erkannt |
+| `output` | string | nein (`images`) | `images`, `text` oder `pdf` (siehe unten) |
+| `reuse_placeholders` | boolean | nein (`true`) | Gleicher Wert = gleicher Platzhalter **im ganzen Dokument** |
 
-Response `200`:
+```bash
+curl -X POST "$ENTITYGUARD_URL/api/v1/sanitize/documents" \
+  -H "Authorization: Bearer $ENTITYGUARD_API_KEY" \
+  -F "file=@akte.pdf" -F "output=images"   # oder -F "file=@befund.png"
+```
 
-| Feld | Beschreibung |
-|---|---|
-| `sanitized_image_base64` | Geschwärztes **PNG**, ohne Metadaten |
-| `sanitized_text` | OCR-Text mit Platzhaltern (bei Schwärzung `all_text` der unveränderte OCR-Text) |
-| `ocr_text` | Erkannter Originaltext |
-| `mapping` | Platzhalter → Originalwert |
-| `ocr_engine`, `ocr_device` | z. B. `tesseract`/`cpu`, `rapidocr`/`cuda` |
-| `ocr_confidence` | Mittlere OCR-Konfidenz (0 bis 1) |
-| `latency_ms` | Verarbeitungszeit |
-| `image_width`, `image_height` | Bildgröße in Pixeln |
-| `redactions`, `entities` | Boxen und Treffer, gedacht für die Admin-Vorschau |
-| `warnings` | Hinweise, z. B. zur OCR-Qualität |
+**`output`:**
 
-Beispiel (Antwort gekürzt):
+- `images` (Standard): JSON mit einem maskierten PNG je Seite und einem gemeinsamen `mapping`.
+- `text`: dasselbe ohne Bilder (am schnellsten).
+- `pdf`: Antwort ist die maskierte PDF-Datei (`application/pdf`). Die Seiten sind Bilder, es gibt keine Textebene und keine Metadaten. Das `mapping` ist dabei nicht dabei; wer es braucht, nimmt `images` und setzt die PDF selbst zusammen.
+
+Antwort bei `images` und `text`:
 
 ```json
 {
-  "sanitized_image_base64": "iVBORw0KGgo...",
-  "sanitized_text": "Patient: [NAME_1], geb. [DATUM/ZEIT_1]",
-  "ocr_text": "Patient: Max Mustermann, geb. 12.03.1980",
-  "mapping": {"[NAME_1]": "Max Mustermann", "[DATUM/ZEIT_1]": "12.03.1980"},
-  "ocr_engine": "tesseract", "ocr_device": "cpu", "ocr_confidence": 0.91,
-  "latency_ms": 180.5, "image_width": 900, "image_height": 260,
-  "redactions": [{"box": [139, 29, 404, 72], "entity_types": ["PERSON"], "texts": ["Max Mustermann"]}],
-  "entities": [{"type": "PERSON", "text": "Max Mustermann", "score": 0.99, "box": [139, 29, 404, 72]}],
-  "warnings": []
+  "pages": [
+    {
+      "page": 1,
+      "source": "text-layer",
+      "width": 1240, "height": 1754,
+      "sanitized_text": "Patient [NAME_1] ...",
+      "redactions": 42,
+      "sanitized_image_base64": "iVBORw0KGgo...",
+      "warnings": []
+    }
+  ],
+  "mapping": {"[NAME_1]": "Hendrik Vandenberg"},
+  "page_count": 3, "text_layer_pages": 3, "ocr_pages": 0, "latency_ms": 1480.2
 }
 ```
 
-Der Schwärzungsmodus (`line` = ganze OCR-Zeile, `entity` = nur Wörter, `all_text` = alles) wird von einem Admin unter **Bild-OCR** festgelegt, nicht pro Aufruf. Erkannt wird nur gedruckter Text, keine Handschrift, Gesichter oder Logos. Das Bild wird nur im Speicher verarbeitet.
+**Textebene oder OCR (`source`):**
 
-### Mehrere PDFs
+- `text-layer`: Die Seite hat eine plausible Textebene (genug Wörter, überwiegend Buchstaben und Ziffern, keine kaputten Schriften) und keine nennenswerten eingebetteten Bilder. Etwa 0,5 s pro Seite.
+- `ocr`: gescannte Seiten, Seiten ohne brauchbare Textebene und Seiten mit größeren eingebetteten Bildern. Bilder könnten Text enthalten, den die Textebene nicht kennt, deshalb wird dort das gerenderte Bild gelesen. Die versteckte OCR-Ebene durchsuchbarer Scans wird bewusst nicht benutzt. Etwa 1,5 s pro Seite auf GPU.
+- `no-text`: Auf der Seite wurde kein Text erkannt, sie bleibt unverändert und trägt eine Warnung.
 
-Die API kennt keine PDFs. Rendern Sie jede Seite als Bild, schicken Sie jedes Bild einzeln und setzen Sie die geschwärzten PNGs wieder zusammen. **Jede Seite ist ein eigener Aufruf, Platzhalter beginnen pro Seite bei `_1`.** Fertige Lösung: [`beispiele/pdf_anonymisieren.py`](beispiele/pdf_anonymisieren.py) und das [Notebook](beispiele/entityguard_api.ipynb).
+Alle Seiten werden getrennt analysiert, die Platzhalter aber über das ganze Dokument durchnummeriert. Der Schwärzungsmodus (`line` = ganze OCR-Zeile, `entity` = nur Wörter, `all_text` = alles) wird von einem Admin unter **Bild-OCR** festgelegt, nicht pro Aufruf. Erkannt wird nur gedruckter Text, keine Handschrift, Gesichter oder Logos.
+
+**Grenzen** (Umgebungsvariablen): `ENTITYGUARD_DOCUMENT_MAX_BYTES` (Standard 50 MB), `ENTITYGUARD_DOCUMENT_MAX_PAGES` (200), `ENTITYGUARD_DOCUMENT_DPI` (150), `ENTITYGUARD_DOCUMENT_MIN_TEXT_WORDS` (8). Die Grenzen aus den OCR-Einstellungen (Bildgröße, Pixel, Zeitlimit je Seite, optionale Verifikation) gelten auch hier. Große PDFs dauern: rechnen Sie mit Zeit pro Seite mal Seitenzahl und setzen Sie den Client-Timeout entsprechend.
+
+**Fehlerverhalten:** HTTP 400 (kein lesbares oder passwortgeschütztes PDF), 413 (zu groß oder zu viele Seiten), 415 (weder PDF noch unterstütztes Bild), 422 (ungültiges `output`), 404 (Seite braucht OCR, aber die Bildverarbeitung ist ausgeschaltet), 500 (Fail-Closed: ein Fehler bei **einer** Seite bricht die ganze Anfrage ab, es wird nie ein teilweise maskiertes Dokument zurückgegeben).
+
+Fertiges Skript: [`beispiele/pdf_anonymisieren.py`](beispiele/pdf_anonymisieren.py) und das [Notebook](beispiele/entityguard_api.ipynb).
+
+---
 
 ## `POST /api/v1/reload`
 
@@ -134,10 +147,10 @@ curl http://localhost:9500/health
 
 | Code | Bedeutung |
 |---|---|
-| `400` | Ungültiges oder nicht lesbares Bild |
+| `400` | Ungültige oder nicht lesbare Datei, passwortgeschütztes PDF |
 | `401` | Kein oder ungültiger/inaktiver API-Schlüssel |
 | `404` | Bildverarbeitung ist im Admin-Bereich ausgeschaltet |
-| `413` | Bild zu groß (Bytes oder Pixel) |
+| `413` | Bild bzw. PDF zu groß (Bytes, Pixel oder Seitenzahl) |
 | `415` | Bildformat nicht unterstützt |
 | `422` | Request-Body entspricht nicht dem Schema |
 | `500` | Verarbeitungsfehler. **Fail-Closed:** weder Text noch Originalbild werden zurückgegeben |
