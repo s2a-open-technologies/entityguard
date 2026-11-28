@@ -122,6 +122,8 @@ isoliert (z. B. nur `Max Mustermann`).
 | `PHONE_NUMBER` | +49 30 123456, 0171/1234567 | `[TELEFON]` |
 | `MEDICAL_CONTEXT` | AOK, Chefarzt, Fallnr. 48291 | `[MED_IDENTIFIKATOR]` |
 | `IBAN_CODE` | DE89 3704 0044 0532 0130 00 | `[SENSITIV]` |
+| `NETWORK_ID` | https://portal.example.org/u/1, 192.0.2.148, 00:1B:44:11:3A:B7 | `[NETZWERK]` |
+| `KFZ_KENNZEICHEN` | D-HV 1958 | `[KENNZEICHEN]` |
 
 Wodurch eine Entität erkannt wird, zeigt das Admin-Interface pro Entität
 (Spalte „Erkennung“): `Muster` (eigene Regexe), `spaCy`/`Presidio`
@@ -140,12 +142,19 @@ Quelle werden als „nicht erkannt“ markiert.
 | Datum | DD.MM.YYYY (`datum_generic`) |
 | IBAN | deutsche IBAN (`iban_de`) |
 | Telefonnummern | +49- und 0-Präfix, verschiedene Formate |
+| Medizinische Kennungen | Rentenversicherungsnummer (`65 190458 V 029`), US-SSN, Versichertennummer (`A948271635`), Präfix-Kennungen (`MRN-…`, `SN-…`, `FP-…`, `IMG-…`, `RD-…`, `AHB-…`, `DKT-…`), LANR/BSNR |
+| Netzwerk | URLs, Domains, IPv4, MAC-Adressen, per Zeilenumbruch getrennte E-Mails |
+| Kfz-Kennzeichen, Uhrzeit, Wohnung | `D-HV 1958`, `08:42`, `App. 12` |
 
 Alle Patterns und Entitäten sind über das Admin-Interface konfigurierbar.
 
 ---
 
 ## API
+
+> **Vollständige Referenz, Beispielskripte und Jupyter Notebook (inkl. mehrere PDFs):**
+> [`docs/api.md`](docs/api.md) und [`docs/beispiele/`](docs/beispiele/README.md).
+> Handbücher: `docs/handbuch/` (PDF-Build siehe unten).
 
 > **Authentifizierung:** Alle `/api/v1/*`-Endpunkte (außer `/health`) verlangen
 > einen API-Schlüssel. Schlüssel werden im Admin-Interface unter
