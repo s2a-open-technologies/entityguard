@@ -54,6 +54,26 @@ nlp_configuration = {
 _bert_recognizers: dict[str, BertNerRecognizer] = {}
 
 
+def release_gpu_memory() -> None:
+    """Hand memory of dropped models back to the system.
+
+    Call this *after* the analyzer singleton has been replaced: only then is the
+    old analyzer (and with it a deactivated model) unreferenced and collectable.
+    PyTorch's caching allocator keeps freed GPU memory reserved for itself, so
+    without ``empty_cache`` the memory stays taken until the process exits.
+    """
+    import gc
+
+    gc.collect()
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception as e:  # never let cleanup break a reload
+        logger.debug(f"GPU cache cleanup skipped: {e}")
+
+
 def _get_bert_recognizers(db: Optional[Session]) -> List[BertNerRecognizer]:
     """
     Lazily create and cache one BertNerRecognizer per enabled registry model.
@@ -84,6 +104,14 @@ def _get_bert_recognizers(db: Optional[Session]) -> List[BertNerRecognizer]:
             enabled_keys = [resolve_registry_entry()[0]]
         except ValueError as e:
             logger.error(f"Transformer model disabled: {e}")
+
+    # With the DB as the source of truth, a model that is no longer active leaves
+    # the cache so it can be freed (see release_gpu_memory). Without a DB (env
+    # fallback / benchmark) nothing is evicted.
+    if db is not None:
+        for key in [k for k in _bert_recognizers if k not in enabled_keys]:
+            del _bert_recognizers[key]
+            logger.info(f"Transformer model '{key}' evicted from cache (deactivated)")
 
     recognizers: List[BertNerRecognizer] = []
     for key in enabled_keys:
