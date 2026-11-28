@@ -206,58 +206,26 @@ Jede maskierte Entität erhält einen eindeutigen, durchnummerierten Platzhalter
 
 ---
 
-### `POST /api/v1/sanitize/image`
+### `POST /api/v1/sanitize/documents`
 
-Liest Text aus einem Bild per OCR, maskiert erkannte Entitäten und liefert ein
-redigiertes PNG zurück. Das Bild wird nur im Speicher verarbeitet und **nie**
-gespeichert. Bei einem Fehler wird das Originalbild nicht zurückgegeben.
+**PDF oder Bild** (PNG, JPEG, WebP) als `multipart/form-data` hochladen; ein Bild ist ein Dokument mit einer Seite (Beta). Der Server erkennt **pro Seite selbst**,
+ob eine brauchbare Textebene vorhanden ist (schnell, ohne OCR; ca. 0,5 s/Seite)
+oder ob per OCR gelesen werden muss (Scans, Seiten mit eingebetteten Bildern),
+und liefert die maskierten Seiten als Bilder zurück. Platzhalter werden über das
+ganze Dokument nummeriert.
 
-> **Beta:** Die Bilderkennung ist noch nicht ausgereift. Ergebnisse vor der
-> Weiterverwendung prüfen; bei Unsicherheit den Text-Modus verwenden.
-
-**Request:**
-```json
-{
-  "image_base64": "data:image/png;base64,iVBORw0KGgo...",
-  "reuse_placeholders": true
-}
+```bash
+curl -X POST http://localhost:9500/api/v1/sanitize/documents \
+  -H "Authorization: Bearer eg_…" \
+  -F "file=@akte.pdf" -F "output=images"   # images | text | pdf
 ```
 
-| Feld | Typ | Pflicht | Beschreibung |
-|------|-----|---------|--------------|
-| `image_base64` | string | ja | Base64 oder Data-URI (`data:image/png;base64,...`); PNG, JPEG oder WebP |
-| `reuse_placeholders` | boolean | nein (Standard `true`) | Gleicher Wert = gleicher Platzhalter im OCR-Text |
-
-**Response:**
-```json
-{
-  "sanitized_image_base64": "iVBORw0KGgo...",
-  "sanitized_text": "Patient [NAME_1] aus [ADRESSE/ORT_1]",
-  "ocr_text": "Patient Max Mustermann aus Berlin",
-  "mapping": {"[NAME_1]": "Max Mustermann", "[ADRESSE/ORT_1]": "Berlin"},
-  "ocr_engine": "tesseract",
-  "ocr_device": "cpu",
-  "ocr_confidence": 0.91,
-  "latency_ms": 180.5,
-  "image_width": 1200,
-  "image_height": 800,
-  "redactions": [{"box": [10, 20, 210, 50], "entity_types": ["PERSON"], "texts": ["Max Mustermann"]}],
-  "entities": [{"type": "PERSON", "text": "Max Mustermann", "score": 0.99, "box": [10, 20, 210, 50]}],
-  "warnings": []
-}
-```
-
-`redactions` und `entities` dienen der Admin-Vorschau. `sanitized_image_base64`
-ist ein PNG ohne Metadaten. Die Standard-Schwärzung `line` überdeckt die
-komplette OCR-Zeile eines Treffers; `entity` schwärzt nur die erkannten Wörter,
-`all_text` jeden erkannten Text. Bei `all_text` ist `sanitized_text` der
-unveränderte OCR-Text (es gibt keine Entitäts-Platzhalter); maßgeblich ist das
-redigierte Bild. OCR erfasst nur gedruckten Text – keine Handschrift, Gesichter
-oder Logos.
-
-**Fehlerverhalten:** HTTP 400/413/415 bei ungültigem, zu großem oder nicht
-unterstütztem Bild; HTTP 404 wenn die Bildverarbeitung deaktiviert ist; HTTP
-500 bei OCR-/Verifikationsfehlern (Fail-Closed).
+`images` (Standard) liefert JSON mit PNG je Seite, Text je Seite und einem
+gemeinsamen `mapping`; `text` dasselbe ohne Bilder; `pdf` die maskierte PDF-Datei
+(Seiten als Bilder, ohne Textebene und Metadaten). Grenzen über
+`ENTITYGUARD_DOCUMENT_MAX_BYTES` (50 MB), `ENTITYGUARD_DOCUMENT_MAX_PAGES` (200),
+`ENTITYGUARD_DOCUMENT_DPI` (150). Ein Fehler bei einer Seite bricht die ganze Anfrage ab
+(Fail-Closed). Details: [docs/api.md](docs/api.md).
 
 ---
 
@@ -414,8 +382,8 @@ durch die Originalwerte ersetzen (De-Anonymisierung über das `mapping`); das
 LLM sieht die Klardaten dabei nie. Details und Code:
 [docs/OpenWebUI.md](docs/OpenWebUI.md#antwort-de-anonymisierung-mit-dem-mapping).
 
-Für Bilder zusätzlich `image_api_url` auf den Bild-Endpunkt setzen (z. B.
-`http://entityguard:9500/api/v1/sanitize/image`) und `image_mode` wählen:
+Für Bilder zusätzlich `documents_api_url` auf den Dokument-Endpunkt setzen (z. B.
+`http://entityguard:9500/api/v1/sanitize/documents`) und `image_mode` wählen:
 `block` (Default, fail-closed) oder `redact` (OCR + Schwärzung).
 
 ---

@@ -62,8 +62,8 @@ LLM. Siehe [`docs/pii.md`](pii.md) für den detaillierten Ablauf.
 | 3 | Maskierung | Text mit indizierten Platzhaltern + Mapping | Antwort an den Aufrufer | `cstm_analyzer.py::process_text()` |
 | 4 | Trace (optional) | **Nur Metadaten** (Länge, Maskierungsanzahl, Latenz, …) | `request_trace` | `backend/tracing.py::record_trace` |
 | 5 | LLM-Aufruf (**durch den Aufrufer**) | Maskierter Text bzw. redigiertes Bild | Vom Betreiber konfigurierter LLM-Endpunkt | **Nicht Teil dieses Dienstes** |
-| 6 | Bild-Anfrage (optional) | Bild mit Klarnamen + API-Key | EntityGuard (`/api/v1/sanitize/image`) | `backend/views/anonymizer.py` |
-| 7 | Bild-OCR + Maskierung | OCR-Text, Entitäten, Boxen | Intern, flüchtig | `backend/components/ocr.py`, `image_sanitizer.py` |
+| 6 | Dokument-Anfrage (optional) | PDF oder Bild mit Klarnamen + API-Key | EntityGuard (`/api/v1/sanitize/documents`) | `backend/views/anonymizer.py` |
+| 7 | Textebene/OCR + Maskierung | Text, Entitäten, Boxen, gerenderte Seiten | Intern, flüchtig | `backend/components/document_sanitizer.py`, `ocr.py`, `image_sanitizer.py` |
 | 8 | Admin-Aktionen | Login, Konfigurationsänderungen | `audit_log` | `log_audit(...)` in `backend/admin/routes.py` |
 
 ## Was EntityGuard NICHT speichert

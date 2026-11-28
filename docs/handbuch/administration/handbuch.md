@@ -100,6 +100,28 @@ Variablen wie `ENTITYGUARD_OCR_*` und `ENTITYGUARD_IMAGE_*` haben Vorrang vor de
 
 > Die Bilderkennung ist **Beta**. Gerade bei kleiner Schrift sollten Ergebnisse geprüft werden.
 
+## PDFs und Bilder als Dokumente
+
+Der Endpunkt `POST /api/v1/sanitize/documents` (und die Seite **Anonymisieren** im Modus **Dokument**) nimmt PDFs und Bilder (PNG, JPEG, WebP). Ein Bild ist ein Dokument mit einer Seite. Bei PDFs entscheidet EntityGuard **pro Seite selbst**, woher der Text kommt:
+
+| Quelle | Wann | Geschwindigkeit |
+|---|---|---|
+| **Textebene** | Die Seite hat eine plausible Textebene (genug Wörter, überwiegend Buchstaben und Ziffern) und keine großen eingebetteten Bilder | ca. 0,5 s pro Seite, keine OCR-Fehler |
+| **OCR** | Scans, Seiten ohne brauchbare Textebene und Seiten mit größeren eingebetteten Bildern (sie könnten Text enthalten, den die Textebene nicht kennt). Die versteckte OCR-Ebene durchsuchbarer Scans wird bewusst nicht benutzt | ca. 1,5 s pro Seite (GPU) |
+
+Alle Seiten werden getrennt analysiert, die Platzhalter aber über das ganze Dokument durchnummeriert. Ein Fehler bei einer Seite bricht die ganze Anfrage ab, ein teilweise maskiertes Dokument wird nie zurückgegeben. Die Einstellungen von **Bild-OCR** gelten auch hier, einschließlich der optionalen Verifikation. Ist die Bildverarbeitung ausgeschaltet, funktionieren nur PDFs, deren Seiten alle eine Textebene haben.
+
+Grenzen für Dokumente (Umgebungsvariablen, werden beim Start gelesen):
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `ENTITYGUARD_DOCUMENT_MAX_BYTES` | 50 MB | Größe der Datei |
+| `ENTITYGUARD_DOCUMENT_MAX_PAGES` | 200 | Seiten je PDF |
+| `ENTITYGUARD_DOCUMENT_DPI` | 150 | Auflösung beim Rendern |
+| `ENTITYGUARD_DOCUMENT_MIN_TEXT_WORDS` | 8 | Wörter, ab denen eine Textebene als brauchbar gilt |
+
+Große PDFs brauchen Zeit: rechnen Sie mit Zeit pro Seite mal Seitenzahl.
+
 # Benutzer und Rollen
 
 ![Benutzerverwaltung](bilder/administration/07-benutzer.png)
@@ -121,7 +143,7 @@ Das **Audit-Log** protokolliert alle ändernden Aktionen sowie Anmeldungen und f
 
 ## Tracing
 
-**Tracing** zeichnet für API-Aufrufe nur Metadaten auf: Quelle, Schlüsselpräfix, Eingabelänge, Zahl der Maskierungen, Dauer, Erfolg. **Text, Mapping und Bildinhalt werden nie gespeichert.** Die Admin-Seite **Anonymisieren** wird bewusst nicht aufgezeichnet.
+**Tracing** zeichnet für API-Aufrufe nur Metadaten auf: Quelle, Schlüsselpräfix, Eingabelänge, Zahl der Maskierungen, Dauer, Erfolg. **Text, Mapping sowie Bild- und Dokumentinhalt werden nie gespeichert.** Die Admin-Seite **Anonymisieren** wird bewusst nicht aufgezeichnet.
 
 ![Tracing](bilder/administration/09-traces.png)
 

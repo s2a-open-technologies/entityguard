@@ -43,8 +43,8 @@
 | Art.-32-Maßnahmentabelle | ✅ | `SECURITY.md` „Technical Measures (Article 32)" | Ehrlich mit ⚠️ markiert |
 | PII-Maskierung vor LLM | ✅ | Kernzweck; [`docs/pii.md`](pii.md) | Maskierter Text geht ans LLM, `mapping` nur an den Aufrufer |
 | Speicherung von Patientendaten | ✅ (minimiert) | Text/Mapping nur flüchtig im Speicher | Durchlauf-Schicht, kein Datenspeicher für Klartext |
-| Bildverarbeitung ohne Persistenz | ✅ | `/api/v1/sanitize/image`, `backend/components/image_sanitizer.py` | Bild/OCR-Text/Boxen nur im Speicher; redigiertes PNG wird nicht gespeichert |
-| Bild-Redaktion fail-closed | ✅ | `ImageSanitizerError`, 400/413/415/500/503/504 | Originalbild wird bei Fehlern nicht zurückgegeben; `OCR_VERIFY` optional |
+| Dokumentverarbeitung ohne Persistenz | ✅ | `/api/v1/sanitize/documents`, `backend/components/document_sanitizer.py` | PDF/Bild, gerenderte Seiten, Text und Boxen nur im Speicher; das maskierte Ergebnis wird nicht gespeichert |
+| Dokument-Redaktion fail-closed | ✅ | `DocumentSanitizerError`, 400/404/413/415/500/503/504 | Bei einem Fehler auf **einer** Seite wird nichts zurückgegeben, nie ein teilweise maskiertes Dokument oder das Original; `OCR_VERIFY` optional |
 | Datenminimierung im Trace | ✅ | nur Metadaten, kein Text/Mapping | `backend/tracing.py` |
 | Aufbewahrungsfristen (Trace) | ✅ | `TRACE_RETENTION_DAYS`, Cleanup beim Start | Default 7 Tage |
 | Aufbewahrungsfristen (Audit) | ⚠️ | Audit-Log ohne automatisches Ablaufdatum (bewusst) | Enthält keine Patientendaten; manuelle Löschung möglich |

@@ -12,6 +12,17 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking:** Der Endpunkt `POST /api/v1/sanitize/image` (Base64-JSON) ist entfernt. Bilder und PDFs gehen jetzt an den einen Endpunkt `POST /api/v1/sanitize/documents` (Multipart-Upload, `file`, `output=images|text|pdf`); ein Bild ist ein Dokument mit einer Seite. Die Antwort ist seitenweise (`pages[]` mit `sanitized_image_base64`, `sanitized_text`, `source`, …) plus ein gemeinsames `mapping`; die OCR-Details (`ocr_engine`, `ocr_confidence`, `entities`) entfallen. Die Einstellung „Verifikation“ gilt weiter.
+- OpenWebUI-Filter: Bilder werden per Multipart an `/api/v1/sanitize/documents` geschickt. Das Valve `image_api_url` heißt jetzt `documents_api_url` (Standard `http://localhost:9500/api/v1/sanitize/documents`); `image_mode` und `image_timeout` bleiben.
+- Tracing-Quelle der Bild-/Dokumentaufrufe ist jetzt `api-document` statt `api-image`.
+
+### Added
+
+- Admin „Anonymisieren“: Der Modus **Bild** heißt jetzt **Dokument** und nimmt zusätzlich PDFs (Datei laden oder ablegen). Original links mit roten Markierungen und Ergebnis rechts lassen sich seitenweise durchblättern, **PDF laden** speichert das maskierte PDF, unter dem Ergebnis steht je Seite, ob Textebene oder OCR benutzt wurde.
+- `POST /api/v1/sanitize/documents`: PDF oder Bild als Multipart-Upload hochladen, der Server übernimmt den Rest. Er erkennt pro Seite selbst, ob eine brauchbare Textebene vorhanden ist (ca. 0,5 s pro Seite, exakte Boxen, keine OCR-Fehler) oder ob per OCR gelesen werden muss (Scans, Seiten ohne plausible Textebene, Seiten mit größeren eingebetteten Bildern, die Text enthalten könnten), und liefert die maskierten Seiten als Bilder zurück (`output=images`, `text` oder `pdf`). Platzhalter werden über das ganze Dokument nummeriert; ein Fehler bei einer Seite bricht die ganze Anfrage ab (Fail-Closed). Grenzen per `ENTITYGUARD_DOCUMENT_MAX_BYTES`, `_MAX_PAGES`, `_DPI`, `_MIN_TEXT_WORDS`. Neue Abhängigkeit PyMuPDF. Beispielskript, Notebook, API-Doku und die Seite „API & Handbuch“ nutzen den neuen Endpunkt.
+
 ## [1.3.0] — 2026-11-28
 
 ### Changed

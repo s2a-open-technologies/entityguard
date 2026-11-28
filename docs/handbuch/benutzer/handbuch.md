@@ -51,14 +51,14 @@ Jeder Treffer erhält einen nummerierten Platzhalter, z. B. `[EMAIL_1]`, `[EMAIL
 
 > Die Seite hält keine Daten vor. Nach dem Schließen des Fensters ist der Inhalt weg.
 
-# Bild anonymisieren
+# Dokument anonymisieren (Bild oder PDF)
 
-Im Modus **Bild** liest EntityGuard den Text im Bild per OCR, erkennt sensible Angaben und überdeckt sie schwarz.
+Im Modus **Dokument** verarbeitet EntityGuard Bilder und PDFs. Bei einem Bild liest es den Text per OCR, erkennt sensible Angaben und überdeckt sie schwarz. Ein **PDF** wird seitenweise verarbeitet: Hat eine Seite eine brauchbare Textebene, liest EntityGuard den Text direkt (schnell und ohne Lesefehler), sonst per OCR (Scans, Seiten mit eingebetteten Bildern). Sie müssen nichts auswählen.
 
-1. Wählen Sie **Anonymisieren** und oben rechts **Bild**.
-2. Klicken Sie auf **Bild laden** und wählen Sie ein PNG, JPEG oder WebP.
+1. Wählen Sie **Anonymisieren** und oben rechts **Dokument**.
+2. Klicken Sie auf **Datei laden** und wählen Sie ein PNG, JPEG, WebP oder PDF. Sie können die Datei auch ablegen.
 3. Links sehen Sie das Original mit **roten Markierungen** an den Stellen, die geschwärzt werden. Rechts steht das redigierte Bild.
-4. Mit **PNG laden** speichern Sie das Ergebnis.
+4. Mit **PNG laden** (Bild) bzw. **PDF laden** (Dokument) speichern Sie das Ergebnis. Bei PDFs blättern Sie über **‹ ›** durch die Seiten. Unter dem Ergebnis steht je Seite, ob Textebene oder OCR benutzt wurde. Das geschwärzte PDF besteht aus Bildern, ohne auswählbaren Text und ohne Metadaten.
 
 ![Bild-Modus: Original links, redigiertes Bild rechts](bilder/benutzer/04-sanitize-bild.png)
 
