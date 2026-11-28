@@ -16,3 +16,6 @@ data/
 
 # Node (Tailwind build tooling only - no runtime dependency)
 node_modules/
+
+# Sensitive files
+.env
