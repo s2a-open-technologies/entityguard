@@ -40,6 +40,7 @@ Service listens on `http://localhost:9500` (`main.py` hardcodes the port).
 - New migration: `uv run alembic revision --autogenerate -m "description"`, then `uv run alembic upgrade head`. Files are numbered `00N_description.py` with plain string revisions (`revision = '013'`).
 - Data model since migration `013`: **`entities` is central**. `patterns` and `context_words` reference it via `entity_id`; the old `recognizers` layer is gone. Migrations before `013` still create/read `recognizers` — historical, don't edit them.
 - Migration `020` adds `app_settings` for admin-editable OCR/image settings.
+- Migration `021` seeds default identifier patterns (SSN/Rentenversicherungsnummer, Versichertennummer, prefix IDs like `SN-…`/`FP-…`, LANR/BSNR, URL/IP/MAC, Kfz-Kennzeichen, Uhrzeit, Wohnungsnummer) and the entities `NETWORK_ID` and `KFZ_KENNZEICHEN`. Regexes are tested in `tests/test_default_patterns.py`; on the German test letters they raised full coverage of sensitive words from ~0.68 to ~0.84 without and ~0.82 to ~0.94 with transformers.
 
 ## Key Entrypoints
 

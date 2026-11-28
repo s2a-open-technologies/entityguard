@@ -12,6 +12,28 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Admin-UI: Die Seite „Anleitung“ ist durch **API & Handbuch** ersetzt: Verweise auf Benutzer-/Administrationshandbuch, API-Referenz und Beispiele sowie ein Schnellstart mit Beispielcode (curl, Python, JavaScript, Bild, mehrere PDFs, Fehlercodes) mit der echten Server-URL.
+- Admin-UI: Neuer **Dunkelmodus** (folgt dem System, umschaltbar im Benutzermenü, Auswahl wird gespeichert) und ein Benutzermenü unten links mit Hell/Dunkel, Passwort ändern und Abmelden. Das Logo ist in der Sidebar zentriert.
+- Neue Standard-Muster (Migration `021`): Rentenversicherungsnummer, US-SSN, Versichertennummer, Präfix-Kennungen (`MRN-`, `SN-`, `FP-`, `IMG-`, `RD-`, `AHB-`, `DKT-`), LANR/BSNR, URLs/Domains, IPv4, MAC-Adressen, per Zeilenumbruch getrennte E-Mails, Kfz-Kennzeichen, Uhrzeiten und Wohnungsnummern; dazu die Entitäten `NETWORK_ID` (`[NETZWERK]`) und `KFZ_KENNZEICHEN` (`[KENNZEICHEN]`). Auf den Testbriefen stieg der Anteil vollständig geschwärzter sensibler Wörter von 0,68 auf 0,84 (ohne Transformer) bzw. von 0,82 auf 0,94 (BERT + OpenMed). Nach dem Update im Admin-Bereich neu laden.
+- Admin „Entitäten“: Die Buttons heißen jetzt **Muster & Kontext** (Regex, Stichwörter, Kontextwörter) und **Stammdaten** (Name, Platzhalter, Beschreibung, Status) statt „Ansehen“/„Bearbeiten“, das wurde ständig verwechselt. Die Seite „Stammdaten“ verweist auf „Muster & Kontext“; die Buttons stehen in einer Reihe.
+- RapidOCR auf CUDA nutzt jetzt PP-OCRv6 `medium` für die Erkennung und PP-OCRv5 `server` für die Detektion statt der `small`-Modelle (zusammen ca. 175 MB mehr, Geschwindigkeit unverändert). Auf den deutschen Testbriefen steigt der Wort-Recall von 0,87 auf 0,95 und die Präzision von 0,91 auf 0,97; lange Mischzeilen (Telefon/Fax mit Aufzählungspunkten) werden nicht mehr zu Zeichensalat. CPU/ONNX bleibt bei `small` (es gibt kein ONNX-Medium). Das Dockerfile lädt die Medium-Modelle beim Build vor.
+
+### Added
+
+- Admin-UI: Oben auf jeder Seite weist ein Hinweis darauf hin, BERT und OpenMed für maximale Erkennungsqualität einzuschalten (nennt nur die fehlende Gruppe, verlinkt auf **Modelle**). Er verschwindet, sobald BERT und mindestens ein OpenMed-Modell aktiv sind.
+- Admin-UI: SVG-Wortmarke „Entity“ (dunkel) + „Guard“ (grün) oben links statt Textüberschrift und ein Favicon „EG“ im selben Muster (`frontend/static/img/`, erzeugt mit `scripts/build_logo.py`, reine Pfade ohne Schriftabhängigkeit, Favicon Dark-Mode-fähig, Logo immer dunkel/grün). Unten links steht unter Benutzername und Abmelden die Version (aus `pyproject.toml`, `backend/version.py`).
+- Admin „Anonymisieren“ (Bild): Klick auf Original oder redigiertes Bild öffnet eine Großansicht (Original mit roten Markierungen); der erkannte, maskierte Text liegt hinter dem Button **Erkannter Text** in einem Modal, die Bildvorschauen nutzen dafür die volle Höhe.
+- Dokumentation: Benutzer- und Administrationshandbuch (`docs/handbuch/`, Build als PDF im S2A-Layout mit Screenshots), API-Referenz `docs/api.md` und Beispiele unter `docs/beispiele/` (Python-Skripte für Text und mehrere PDFs, curl, Jupyter Notebook). PDFs werden seitenweise als Bild an `/api/v1/sanitize/image` geschickt und als geschwärzte PDF wieder zusammengesetzt.
+
+### Fixed
+
+- Bild-Schwärzung: Die OCR-Zeilenboxen des Detektors sind aufgebläht (oft doppelt so hoch wie die Schrift, einige Pixel zu breit), dadurch verdeckten die schwarzen Boxen Nachbarzeilen und saßen sichtbar neben dem Text. Die Boxen werden jetzt auf die tatsächliche Tinte zugeschnitten (Tinte angrenzender Zeilen wird ignoriert), bevor Wortgrenzen und Schwärzung berechnet werden.
+- Admin „Anonymisieren“ (Bild): Die roten Markierungen lagen nicht über den richtigen Stellen, weil das Overlay über die ganze Vorschau statt exakt über das skalierte Bild gestreckt wurde. Das Overlay wird jetzt auf die Bildfläche gelegt und folgt Fenstergrößenänderungen.
+- Bild-Schwärzung mit RapidOCR: Die geschätzten Wortgrenzen lagen oft um mehrere Pixel daneben, sodass Nachbarwörter angeschnitten wurden („geboren“, „Tel:“, „IBAN“) und Schwärzung und rotes Overlay nicht zur Maskierung im Text passten. Wortgrenzen rasten jetzt auf die tatsächlichen Wortlücken im Bild ein (hell auf dunkel und dunkel auf hell); ohne erkennbare Lücken bleibt die bisherige Schätzung.
+- Transformer-Erkennung stürzte bei langen Texten (z. B. OCR-Text von Bildern) mit „The size of tensor a (809) must match the size of tensor b (512)“ ab. Ursache war ein Tokenizer ohne `model_max_length`, bei dem die Pipeline weder kürzt noch aufteilt; das Limit wird jetzt auf die Positionsgrenze des Modells gesetzt und Texte über 512 Token werden in überlappenden Fenstern verarbeitet (vorher wären sie sonst still abgeschnitten und der Rest ungeprüft geblieben).
+
 ## [1.2.2] — 2026-11-02
 
 ### Added

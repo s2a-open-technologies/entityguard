@@ -1,0 +1,10 @@
+title: "EntityGuard"
+brand-a: "Entity"
+brand-b: "Guard"
+tagline: "Personenbezogene Daten maskieren, bevor sie ein Sprachmodell erreichen"
+author: "S2A Open Technologies gGmbH"
+license: "AGPL-3.0-or-later"
+version: "1.2.2"
+lang: de-DE
+toc-title: "Inhaltsverzeichnis"
+accent: "16a34a"   # EntityGuard-Grün wie in der Oberfläche (Hex ohne #)
