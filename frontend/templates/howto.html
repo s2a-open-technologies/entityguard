@@ -86,48 +86,41 @@ const { sanitized_text, mapping } = await res.json();</code></pre>
 </div>
 
 <div class="section">
-    <h2>3. Bild schwärzen (Beta)</h2>
+    <h2>3. PDF oder Bild hochladen (Beta)</h2>
     <p class="help-text">
-        <code>POST /api/v1/sanitize/image</code> nimmt ein PNG, JPEG oder WebP als Base64 und liefert ein geschwärztes PNG
-        (<code>sanitized_image_base64</code>) plus OCR-Text und Mapping. Prüfen Sie das Ergebnis, bevor Sie es weitergeben.
+        <code>POST /api/v1/sanitize/documents</code> nimmt ein PDF <strong>oder ein Bild</strong> (PNG, JPEG, WebP) als Multipart-Upload.
+        Bei PDFs entscheidet der Server pro Seite selbst, ob er die Textebene liest (schnell) oder per OCR (Scans, Seiten mit
+        Bildern); ein Bild ist ein Dokument mit einer Seite. Er liefert die maskierten Seiten als Bilder zurück. Prüfen Sie
+        das Ergebnis, bevor Sie es weitergeben. Platzhalter gelten im ganzen Dokument. <code>output</code> ist <code>images</code> (Standard),
+        <code>text</code> oder <code>pdf</code> (maskierte PDF-Datei).
     </p>
+    <pre class="code-block"><code>curl -X POST "$ENTITYGUARD_URL/api/v1/sanitize/documents" \\
+  -H "Authorization: Bearer $ENTITYGUARD_API_KEY" \\
+  -F "file=@akte.pdf" -F "output=images" -o antwort.json   # oder file=@befund.png</code></pre>
     <pre class="code-block"><code>import base64, os, requests
 
 URL = os.environ.get("ENTITYGUARD_URL", "{{ base }}")
 HEADERS = {"Authorization": f"Bearer {os.environ['ENTITYGUARD_API_KEY']}"}
 
-png = open("befund.png", "rb").read()
-r = requests.post(f"{URL}/api/v1/sanitize/image", headers=HEADERS, timeout=300,
-                  json={"image_base64": base64.b64encode(png).decode("ascii")})
-r.raise_for_status()                      # bei Fehlern gibt es nie das Originalbild zurück
-data = r.json()
-open("befund.geschwaerzt.png", "wb").write(base64.b64decode(data["sanitized_image_base64"]))
-print(data["mapping"])</code></pre>
-</div>
-
-<div class="section">
-    <h2>4. Mehrere PDFs</h2>
-    <p class="help-text">
-        Die API kennt keine PDFs: Jede Seite wird als Bild gerendert, einzeln an <code>/sanitize/image</code> geschickt und
-        die geschwärzten Seiten werden wieder zu einer PDF zusammengesetzt. Platzhalter beginnen pro Seite bei <code>_1</code>.
-        Das fertige Skript <a href="{{ repo }}/docs/beispiele/pdf_anonymisieren.py" target="_blank" rel="noopener"><code>pdf_anonymisieren.py</code></a>
-        und das <a href="{{ repo }}/docs/beispiele/entityguard_api.ipynb" target="_blank" rel="noopener">Notebook</a> erledigen das für ganze Ordner:
+with open("akte.pdf", "rb") as f:
+    r = requests.post(f"{URL}/api/v1/sanitize/documents", headers=HEADERS, timeout=600,
+                      files={"file": f}, data={"output": "images"})
+r.raise_for_status()                      # ein Fehler bricht das ganze Dokument ab (Fail-Closed)
+doc = r.json()
+for page in doc["pages"]:
+    print(page["page"], page["source"], page["redactions"])   # source: text-layer | ocr | no-text
+    open(f"seite{page['page']}.png", "wb").write(base64.b64decode(page["sanitized_image_base64"]))
+print(doc["mapping"])                     # gilt für das ganze Dokument</code></pre>
+    <p class="help-text mb-0">
+        Mehrere PDFs nacheinander schickt das Skript
+        <a href="{{ repo }}/docs/beispiele/pdf_anonymisieren.py" target="_blank" rel="noopener"><code>pdf_anonymisieren.py</code></a>
+        (auch als <a href="{{ repo }}/docs/beispiele/entityguard_api.ipynb" target="_blank" rel="noopener">Notebook</a>). Rechnen Sie mit etwa
+        0,5 s pro Seite mit Textebene und 1,5 s pro gescannter Seite.
     </p>
-    <pre class="code-block"><code>uv run docs/beispiele/pdf_anonymisieren.py akte1.pdf akte2.pdf --out ergebnis
-
-# Kern des Skripts (PyMuPDF):
-import pymupdf, base64
-doc, out = pymupdf.open("akte.pdf"), pymupdf.open()
-for page in doc:
-    png = page.get_pixmap(dpi=150).tobytes("png")
-    data = sanitize_image(png)            # POST wie oben
-    new = out.new_page(width=page.rect.width, height=page.rect.height)
-    new.insert_image(new.rect, stream=base64.b64decode(data["sanitized_image_base64"]))
-out.save("akte.anonymisiert.pdf")</code></pre>
 </div>
 
 <div class="section">
-    <h2>5. Weitere Endpunkte und Fehler</h2>
+    <h2>4. Weitere Endpunkte und Fehler</h2>
     <pre class="code-block"><code># Konfiguration neu laden (nach Änderungen an Mustern)
 curl -X POST "$ENTITYGUARD_URL/api/v1/reload" -H "Authorization: Bearer $ENTITYGUARD_API_KEY"
 
@@ -136,7 +129,7 @@ curl "$ENTITYGUARD_URL/health"</code></pre>
     <table>
         <thead><tr><th>Code</th><th>Bedeutung</th></tr></thead>
         <tbody>
-            <tr><td><code>400</code> / <code>413</code> / <code>415</code></td><td>Bild ungültig, zu groß oder Format nicht unterstützt</td></tr>
+            <tr><td><code>400</code> / <code>413</code> / <code>415</code></td><td>Datei ungültig, zu groß, passwortgeschütztes PDF oder Format nicht unterstützt</td></tr>
             <tr><td><code>401</code></td><td>Schlüssel fehlt, ungültig oder inaktiv</td></tr>
             <tr><td><code>404</code></td><td>Bildverarbeitung ist unter Bild-OCR ausgeschaltet</td></tr>
             <tr><td><code>500</code></td><td>Verarbeitungsfehler, Fail-Closed: weder Text noch Original werden zurückgegeben</td></tr>
