@@ -43,7 +43,7 @@ RUN uv sync --frozen --no-dev && \
             2>/dev/null || true; \
     fi && \
     if [ "$TORCH_VARIANT" != "cpu" ]; then \
-        python -c "from rapidocr import EngineType, RapidOCR; RapidOCR(params={'Det.engine_type': EngineType.TORCH, 'Cls.engine_type': EngineType.TORCH, 'Rec.engine_type': EngineType.TORCH, 'Rec.lang_type': 'de'})"; \
+        python -c "from rapidocr import EngineType, ModelType, OCRVersion, RapidOCR; RapidOCR(params={'Det.engine_type': EngineType.TORCH, 'Cls.engine_type': EngineType.TORCH, 'Rec.engine_type': EngineType.TORCH, 'Rec.lang_type': 'de', 'Det.ocr_version': OCRVersion.PPOCRV5, 'Det.model_type': ModelType.SERVER, 'Rec.ocr_version': OCRVersion.PPOCRV6, 'Rec.model_type': ModelType.MEDIUM})"; \
     fi && \
     python -c "import de_core_news_lg, torch; print('spaCy model loaded:', de_core_news_lg.__name__, '| torch', torch.__version__)"
 
