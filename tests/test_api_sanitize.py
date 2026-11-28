@@ -76,29 +76,5 @@ def test_sanitize_is_fail_closed_on_errors(client, monkeypatch):
 def test_endpoints_are_plain_functions_so_they_run_in_the_threadpool():
     # `async def` would run the CPU-bound analysis on the event loop and freeze /health and every other request
     assert not inspect.iscoroutinefunction(anonymizer.sanitize)
-    assert not inspect.iscoroutinefunction(anonymizer.sanitize_image)
+    assert not inspect.iscoroutinefunction(anonymizer.sanitize_documents)
     assert not inspect.iscoroutinefunction(anonymizer.reload_patterns)
-
-
-def test_image_endpoint_is_fail_closed_on_invalid_input(client):
-    c, _ = client
-    r = c.post("/api/v1/sanitize/image", json={"image_base64": "not-base64"})
-    assert r.status_code in (400, 413, 415)
-    assert "sanitized_image_base64" not in r.text
-
-
-def test_image_endpoint_is_disabled_with_404(client, monkeypatch):
-    from backend.ocr_settings import OcrSettings
-
-    c, _ = client
-    monkeypatch.setattr(
-        anonymizer, "get_ocr_settings",
-        lambda db: OcrSettings(
-            enabled=False, engine="auto", device="auto", lang="deu+eng",
-            redaction="line", min_confidence=0.5, verify=False,
-            max_bytes=1024 * 1024, max_pixels=1_000_000, timeout_seconds=10,
-            tesseract_cmd=None, env_overrides=frozenset(), warnings=(),
-        ),
-    )
-    r = c.post("/api/v1/sanitize/image", json={"image_base64": "x"})
-    assert r.status_code == 404

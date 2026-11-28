@@ -66,11 +66,11 @@ def test_remote_image_urls_are_rejected():
 def test_text_is_masked_and_image_is_replaced(monkeypatch):
     calls = []
 
-    def fake_post(url, json=None, headers=None, timeout=None):
-        calls.append((url, json))
-        if "text" in (json or {}):
+    def fake_post(url, json=None, headers=None, timeout=None, files=None, data=None):
+        calls.append((url, json, files, data))
+        if json and "text" in json:
             return FakeResponse({"sanitized_text": json["text"], "mapping": {"[NAME_1]": "Max"}})
-        return FakeResponse({"sanitized_image_base64": "REDACTED"})
+        return FakeResponse({"pages": [{"sanitized_image_base64": "REDACTED"}], "mapping": {}})
 
     monkeypatch.setattr(filter_module.requests, "post", fake_post)
 
@@ -78,7 +78,7 @@ def test_text_is_masked_and_image_is_replaced(monkeypatch):
         "role": "user",
         "content": [
             {"type": "text", "text": "Hallo Max"},
-            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUFBQQ=="}},
         ],
     }]
 
@@ -86,7 +86,7 @@ def test_text_is_masked_and_image_is_replaced(monkeypatch):
         messages,
         "http://example/api/v1/sanitize",
         "eg_test",
-        image_api_url="http://example/api/v1/sanitize/image",
+        documents_api_url="http://example/api/v1/sanitize/documents",
         image_mode="redact",
     )
 
@@ -94,9 +94,28 @@ def test_text_is_masked_and_image_is_replaced(monkeypatch):
     assert messages[0]["content"][1]["image_url"]["url"] == "data:image/png;base64,REDACTED"
     assert mapping == {"[NAME_1]": "Max"}
     assert calls[0][0].endswith("/api/v1/sanitize")
-    assert calls[1][0].endswith("/api/v1/sanitize/image")
-    assert calls[1][1]["image_base64"] == "AAAA"
+    url, _, files, data = calls[1]
+    assert url.endswith("/api/v1/sanitize/documents")
+    assert files["file"][1] == b"AAAA" and files["file"][2] == "image/png"  # multipart, decoded bytes
+    assert data["output"] == "images"
 
 
-def test_default_image_url_points_to_the_image_endpoint():
-    assert filter_module.Filter().valves.image_api_url.endswith("/api/v1/sanitize/image")
+def test_default_documents_url_points_to_the_documents_endpoint():
+    assert filter_module.Filter().valves.documents_api_url.endswith("/api/v1/sanitize/documents")
+    # without an explicit URL it is derived from the text endpoint
+    messages = [{"role": "user", "content": [
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,QUFBQQ=="}}]}]
+    seen = []
+
+    def fake_post(url, **kwargs):
+        seen.append(url)
+        return FakeResponse({"pages": [{"sanitized_image_base64": "X"}]})
+
+    import pytest as _pytest
+    mp = _pytest.MonkeyPatch()
+    mp.setattr(filter_module.requests, "post", fake_post)
+    try:
+        filter_module.mask_messages(messages, "http://example/api/v1/sanitize", image_mode="redact")
+    finally:
+        mp.undo()
+    assert seen == ["http://example/api/v1/sanitize/documents"]

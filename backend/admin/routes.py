@@ -33,10 +33,6 @@ from pydantic import BaseModel
 
 from backend.components.bert_recognizer import BERT_MODEL_REGISTRY, gpu_available
 from backend.components.cstm_analyzer import CustomAnalyzer
-from backend.components.image_sanitizer import (
-    ImageSanitizerError,
-    sanitize_image_bytes,
-)
 from backend.components.ocr import available_engines, clear_ocr_cache
 from backend.ocr_settings import (
     DEFAULTS as OCR_DEFAULTS,
@@ -679,19 +675,28 @@ def sanitize_api(
         )
 
 
-@admin_router.post("/sanitize/api/image")
-def sanitize_image_api(
+@admin_router.post("/sanitize/api/document")
+def sanitize_document_api(
     request: Request,
     file: UploadFile = File(...),
     user: dict = Depends(require_auth)
 ):
-    """Sanitize an uploaded image for the admin UI.
+    """Sanitize an uploaded PDF or image for the admin UI (session-authenticated, same-origin).
 
-    Session-authenticated proxy, same-origin, no API key exposed to the
-    browser. Returns the redacted PNG as base64 plus the OCR text, boxes and
-    metadata used by the preview. Not traced (live preview page).
+    Same engine as ``POST /api/v1/sanitize/documents`` but the response also carries
+    the rendered original pages, the redaction boxes (for the red overlay) and
+    the masked PDF so the page can show original/result side by side. Not traced.
     """
+    import base64
+
     import backend.views.anonymizer as anonymizer_module
+    from backend.components.document_sanitizer import DocumentSanitizerError, sanitize_document_bytes
+    from backend.config import (
+        DOCUMENT_DPI,
+        DOCUMENT_MAX_BYTES,
+        DOCUMENT_MAX_PAGES,
+        DOCUMENT_MIN_TEXT_WORDS,
+    )
 
     db = SessionLocal()
     try:
@@ -699,42 +704,53 @@ def sanitize_image_api(
     finally:
         db.close()
 
-    if not settings.enabled:
-        raise HTTPException(status_code=404, detail="Bildverarbeitung ist deaktiviert")
-
     try:
-        if file.size is not None and file.size > settings.max_bytes:
-            raise HTTPException(status_code=413, detail="Bild ist zu groß")
-        data = file.file.read()
-        result = sanitize_image_bytes(
+        data = file.file.read(DOCUMENT_MAX_BYTES + 1)
+        if len(data) > DOCUMENT_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Datei ist zu groß")
+        result = sanitize_document_bytes(
             data,
             anonymizer_module._get_or_create_analyzer(),
             settings,
-            reuse_placeholders=True,
+            True,
+            max_bytes=DOCUMENT_MAX_BYTES,
+            max_pages=DOCUMENT_MAX_PAGES,
+            dpi=DOCUMENT_DPI,
+            min_text_words=DOCUMENT_MIN_TEXT_WORDS,
+            want_images=True,
+            want_pdf=True,
+            want_preview=True,
         )
         return {
-            "sanitized_image_base64": result.sanitized_image_base64,
-            "sanitized_text": result.sanitized_text,
-            "ocr_text": result.ocr_text,
+            "pages": [
+                {
+                    "page": p.page,
+                    "source": p.source,
+                    "width": p.width,
+                    "height": p.height,
+                    "sanitized_text": p.sanitized_text,
+                    "redactions": p.redaction_boxes or [],
+                    "original_image_base64": base64.b64encode(p.original_jpeg).decode("ascii"),
+                    "sanitized_image_base64": base64.b64encode(p.image_png).decode("ascii"),
+                    "warnings": p.warnings,
+                }
+                for p in result.pages
+            ],
             "mapping": result.mapping,
-            "ocr_engine": result.ocr_engine,
-            "ocr_device": result.ocr_device,
-            "ocr_confidence": result.ocr_confidence,
+            "page_count": result.page_count,
+            "text_layer_pages": result.text_layer_pages,
+            "ocr_pages": result.ocr_pages,
             "latency_ms": result.latency_ms,
-            "image_width": result.image_width,
-            "image_height": result.image_height,
-            "redactions": result.redactions,
-            "entities": result.entities,
-            "warnings": result.warnings,
+            "sanitized_pdf_base64": base64.b64encode(result.pdf_bytes).decode("ascii"),
         }
     except HTTPException:
         raise
-    except ImageSanitizerError as e:
-        logger.error("Admin image sanitization failed: %s", e)
+    except DocumentSanitizerError as e:
+        logger.error("Admin document sanitization failed: %s", e)
         raise HTTPException(status_code=e.status_code, detail=e.public_message)
     except Exception as e:
-        logger.error("Error in admin image sanitization: %s", e)
-        raise HTTPException(status_code=500, detail="Security abort: Image sanitization failed")
+        logger.error("Error in admin document sanitization: %s", e)
+        raise HTTPException(status_code=500, detail="Security abort: Document sanitization failed")
 
 
 # ============================================================================

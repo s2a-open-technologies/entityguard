@@ -41,6 +41,13 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+# Document endpoint limits (POST /api/v1/sanitize/documents), read once at import.
+DOCUMENT_MAX_BYTES: int = _env_int("ENTITYGUARD_DOCUMENT_MAX_BYTES", 50 * 1024 * 1024)
+DOCUMENT_MAX_PAGES: int = _env_int("ENTITYGUARD_DOCUMENT_MAX_PAGES", 200)
+DOCUMENT_DPI: int = _env_int("ENTITYGUARD_DOCUMENT_DPI", 150)
+# A page counts as having a usable text layer from this many real words on.
+DOCUMENT_MIN_TEXT_WORDS: int = _env_int("ENTITYGUARD_DOCUMENT_MIN_TEXT_WORDS", 8)
+
 _MIN_ENV_KEY_LENGTH = 16
 _MIN_ADMIN_PASSWORD_LENGTH = 8  # same rule as the admin UI password forms
 
