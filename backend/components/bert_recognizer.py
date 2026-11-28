@@ -103,6 +103,9 @@ DEFAULT_REGISTRY_KEY = "transformer_ner_fhswf"
 _gpu_available: Optional[bool] = None
 
 
+STRIDE_TOKENS = 64
+
+
 def gpu_available() -> bool:
     """
     Report whether a CUDA GPU is available, caching the result.
@@ -255,6 +258,14 @@ class BertNerRecognizer(EntityRecognizer):
         model = AutoModelForTokenClassification.from_pretrained(self.model_name)
         tokenizer = AutoTokenizer.from_pretrained(self.model_name)
 
+        # Without a real model_max_length (some tokenizer configs omit it, so
+        # transformers falls back to 1e30) the pipeline neither truncates nor
+        # chunks and long texts crash with "size of tensor a (809) must match
+        # the size of tensor b (512)". Clamp to the model's position limit.
+        max_positions = getattr(model.config, "max_position_embeddings", None)
+        if max_positions and tokenizer.model_max_length > max_positions:
+            tokenizer.model_max_length = max_positions
+
         self.pipeline = pipeline(
             "token-classification",
             model=model,
@@ -285,7 +296,9 @@ class BertNerRecognizer(EntityRecognizer):
             return []
 
         results: List[RecognizerResult] = []
-        for pred in self.pipeline(text):
+        # stride: long texts (e.g. OCR output of images) exceed the model's
+        # 512-token limit; overlapping windows are merged by the pipeline.
+        for pred in self.pipeline(text, stride=STRIDE_TOKENS):
             entity_type = self.label_mapping.get(pred["entity_group"])
             if entity_type is None:
                 continue
