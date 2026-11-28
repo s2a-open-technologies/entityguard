@@ -134,6 +134,19 @@ def create_app():
         lifespan=lifespan
     )
 
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        """Baseline browser hardening for every response."""
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if request.url.path.startswith("/admin"):
+            # admin pages can show secrets (new API key) and personal data: never cache them
+            response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
     # Mount static files
     static_dir = Path(__file__).parent / "frontend" / "static"
     static_dir.mkdir(exist_ok=True)

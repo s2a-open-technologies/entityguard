@@ -49,7 +49,7 @@ DOCUMENT_DPI: int = _env_int("ENTITYGUARD_DOCUMENT_DPI", 150)
 DOCUMENT_MIN_TEXT_WORDS: int = _env_int("ENTITYGUARD_DOCUMENT_MIN_TEXT_WORDS", 8)
 
 _MIN_ENV_KEY_LENGTH = 16
-_MIN_ADMIN_PASSWORD_LENGTH = 8  # same rule as the admin UI password forms
+_MIN_ADMIN_CREDENTIAL_LENGTH = 8  # same rule as the admin UI password forms
 
 
 def _env_or_file(name: str) -> str:
@@ -109,10 +109,10 @@ def _env_admin_password() -> str | None:
     password = _env_or_file("ENTITYGUARD_ADMIN_PASSWORD").strip()
     if not password:
         return None
-    if len(password) < _MIN_ADMIN_PASSWORD_LENGTH:
+    if len(password) < _MIN_ADMIN_CREDENTIAL_LENGTH:
         logger.error(
             "Ignoring ENTITYGUARD_ADMIN_PASSWORD: shorter than %d characters",
-            _MIN_ADMIN_PASSWORD_LENGTH,
+            _MIN_ADMIN_CREDENTIAL_LENGTH,
         )
         return None
     return password

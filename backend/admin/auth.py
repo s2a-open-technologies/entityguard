@@ -37,6 +37,65 @@ SESSION_COOKIE_NAME = "admin_session"
 SESSION_EXPIRY_HOURS = 8
 
 
+# One-time messages per session (e.g. a freshly created API key). Kept in memory
+# and consumed on the next read, so a secret never travels in a URL (history,
+# access logs, Referer) and cannot be injected by a crafted link.
+_flash: dict[str, dict[str, str]] = {}
+
+
+def set_flash(session_id: str | None, key: str, value: str) -> None:
+    if session_id:
+        _flash.setdefault(session_id, {})[key] = value
+
+
+def pop_flash(session_id: str | None, key: str) -> str | None:
+    if not session_id:
+        return None
+    values = _flash.get(session_id)
+    return values.pop(key, None) if values else None
+
+
+# Brute-force protection for the login form (in memory, per process): after
+# LOGIN_MAX_FAILURES wrong passwords for the same user from the same address,
+# or LOGIN_MAX_FAILURES_PER_IP from one address, the address is locked out for
+# LOGIN_WINDOW_SECONDS. Keyed by address (and user) so a stranger cannot lock the
+# real admin out of their own account from elsewhere.
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_MAX_FAILURES = 5
+LOGIN_MAX_FAILURES_PER_IP = 20
+_failed_logins: dict[str, list[float]] = {}
+
+
+def _recent_failures(key: str, now: float) -> list[float]:
+    recent = [t for t in _failed_logins.get(key, []) if now - t < LOGIN_WINDOW_SECONDS]
+    if recent:
+        _failed_logins[key] = recent
+    else:
+        _failed_logins.pop(key, None)
+    return recent
+
+
+def login_retry_after(ip: str | None, username: str) -> int:
+    """Seconds until another attempt is allowed (0 = allowed now)."""
+    now = time.time()
+    wait = 0
+    for key, limit in ((f"{ip}|{username.lower()}", LOGIN_MAX_FAILURES), (f"{ip}|*", LOGIN_MAX_FAILURES_PER_IP)):
+        recent = _recent_failures(key, now)
+        if len(recent) >= limit:
+            wait = max(wait, int(recent[-limit] + LOGIN_WINDOW_SECONDS - now) + 1)
+    return wait
+
+
+def register_failed_login(ip: str | None, username: str) -> None:
+    now = time.time()
+    for key in (f"{ip}|{username.lower()}", f"{ip}|*"):
+        _failed_logins.setdefault(key, []).append(now)
+
+
+def clear_failed_logins(ip: str | None, username: str) -> None:
+    _failed_logins.pop(f"{ip}|{username.lower()}", None)
+
+
 def create_session(user_id: int) -> str:
     """
     Create a new session for a user.
@@ -85,6 +144,7 @@ def delete_session(session_id: str) -> None:
         session_id: The session ID to delete.
     """
     _sessions.pop(session_id, None)
+    _flash.pop(session_id, None)
 
 
 def get_current_user(request: Request) -> Optional[dict]:

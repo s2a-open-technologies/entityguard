@@ -52,13 +52,31 @@ The admin UI under `/admin/*` uses server-side sessions:
   (`admin_users.password_hash`).
 - Sessions are **in-memory** (`backend/admin/auth.py::_sessions`), keyed by a
   `secrets.token_urlsafe(32)` cookie (`admin_session`, `httponly`, `samesite=lax`,
-  8h expiry). A restart or missing shared store logs everyone out; not suitable
+  `secure` whenever the browser reached the service over HTTPS, directly or via
+  `X-Forwarded-Proto`; 8h expiry). A restart or missing shared store logs everyone out; not suitable
   for multi-instance deployments without a shared session store.
 - **Roles** (`admin_users.role`):
   - `admin` — full access (configuration, users, audit, traces).
   - `viewer` — read-only.
   `require_admin` (`backend/admin/auth.py`) wraps `require_auth` and returns
   **403** for viewers. All mutating routes use `require_admin`.
+- **Login throttle** (`backend/admin/auth.py`): 5 wrong passwords for the same user
+  from the same address, or 20 from one address, lock that address out for 15
+  minutes (HTTP 429 with `Retry-After`). Keyed by address, so a stranger cannot
+  lock the real admin out from elsewhere. In memory per process; behind a reverse
+  proxy make sure the real client address reaches the app, and keep proxy-level
+  rate limiting for `/api/v1/*`.
+- One-time secrets (a freshly created API key) are handed to the next page view
+  through an in-memory flash bound to the session, never through the URL.
+- **Response headers** on every response: `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive
+  `Permissions-Policy`; `/admin/*` is additionally `Cache-Control: no-store`.
+  No Content-Security-Policy yet (the templates use inline scripts).
+- The regex tester (`POST /admin/preview`) runs in the threadpool with the
+  `regex` engine (the one Presidio uses), a 2 s time limit and input size limits,
+  so a catastrophic pattern cannot freeze the service (ReDoS). Saved patterns are
+  validated with the same engine; they still run unbounded during analysis, so
+  only admins should define patterns.
 - The default account `admin` / `admin` is created by migration `004` and
   **must be changed immediately** in production.
 - Headless deployments can set `ENTITYGUARD_ADMIN_PASSWORD` (or `_FILE`, min.
@@ -187,8 +205,8 @@ Required Apache modules: `a2enmod proxy proxy_http ssl headers`.
 
 ### Not implemented (operator responsibility)
 
-- **Rate limiting / brute-force protection**: none in the app. Put `/admin/login`
-  and `/api/v1/*` behind a rate-limiting reverse proxy or gateway.
+- **Rate limiting for the API**: only the admin login is throttled in the app.
+  Put `/api/v1/*` behind a rate-limiting reverse proxy or gateway.
 - **Multi-factor authentication**: not implemented anywhere.
 - **Persistent sessions**: in-memory only (see above).
 - **Automatic retention for the audit log**: append-only by design.

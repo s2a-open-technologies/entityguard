@@ -21,6 +21,8 @@ import io
 import json
 import logging
 import re
+
+import regex as regex_engine
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -67,6 +69,11 @@ from backend.security import generate_api_key
 from .auth import (
     authenticate_user, create_session, delete_session, require_admin, require_auth,
     SESSION_COOKIE_NAME,
+    clear_failed_logins,
+    login_retry_after,
+    pop_flash,
+    register_failed_login,
+    set_flash,
 )
 from .dependencies import get_template_context
 
@@ -84,6 +91,12 @@ templates.env.globals["app_version"] = get_version()
 
 # Valid user roles.
 VALID_ROLES = ("admin", "viewer")
+
+
+def _is_https(request: Request) -> bool:
+    """True when the client used HTTPS (also behind a reverse proxy that sets X-Forwarded-Proto)."""
+    forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    return request.url.scheme == "https" or forwarded == "https"
 
 
 def _client_ip(request: Request) -> str | None:
@@ -201,9 +214,9 @@ def _validate_pattern(db, name: str, regex: str, ignore_id: int | None = None) -
     if not regex.strip():
         return "Ein Muster (Regex oder Stichwörter) ist erforderlich"
     try:
-        re.compile(regex)
-    except re.error as e:
-        return f"Ungültiger regulärer Ausdruck: {e}"
+        regex_engine.compile(regex)  # same engine Presidio runs the saved pattern with
+    except regex_engine.error as e:
+        return f"Ungültiger regulärer Ausdruck: {e.msg} (Position {e.pos})"
     existing = get_pattern_by_name(db, name)
     if existing and existing.id != ignore_id:
         return f"Ein Muster mit dem Namen '{name}' existiert bereits"
@@ -245,8 +258,20 @@ async def login_submit(
     password: Annotated[str, Form()]
 ):
     """Handle login form submission."""
+    client_ip = _client_ip(request)
+    wait = login_retry_after(client_ip, username)
+    if wait:
+        minutes = (wait + 59) // 60
+        context = get_template_context(
+            request, error=f"Zu viele Fehlversuche. Bitte in {minutes} Minute{'n' if minutes != 1 else ''} erneut versuchen."
+        )
+        response = templates.TemplateResponse(request, "login.html", context, status_code=429)
+        response.headers["Retry-After"] = str(wait)
+        return response
+
     user_id = authenticate_user(username, password)
     if not user_id:
+        register_failed_login(client_ip, username)
         db = SessionLocal()
         try:
             log_audit(
@@ -277,12 +302,16 @@ async def login_submit(
     finally:
         db.close()
 
+    clear_failed_logins(client_ip, username)
     session_id = create_session(user_id)
     response = RedirectResponse(url="/admin/dashboard", status_code=303)
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=session_id,
         httponly=True,
+        # Secure whenever the browser reached us over HTTPS (directly or through a
+        # TLS-terminating reverse proxy); plain http (local dev) keeps working.
+        secure=_is_https(request),
         max_age=8 * 3600,  # 8 hours
         samesite="lax"
     )
@@ -342,27 +371,45 @@ async def howto_page(request: Request, user: dict = Depends(require_auth)):
 # Preview (regex tester, shared by entity detail + pattern edit)
 # ============================================================================
 
+# Limits for the regex tester: a pasted pattern like (a+)+$ can run for hours on
+# a short text (ReDoS). The tester runs in the threadpool and every match is bounded.
+PREVIEW_MAX_PATTERN = 1000
+PREVIEW_MAX_TEXT = 50_000
+PREVIEW_TIMEOUT_SECONDS = 2.0
+
+
 @admin_router.post("/preview")
-async def preview_pattern(
+def preview_pattern(
     request: Request,
     text: Annotated[str, Form()],
     pattern: Annotated[str, Form()],
     user: dict = Depends(require_auth)
 ):
-    """Preview how a regex matches text, with a short explanation."""
+    """Preview how a regex matches text.
+
+    Uses the ``regex`` module (the engine Presidio runs the saved patterns with)
+    with a time limit. A plain ``def`` so a slow pattern occupies a worker thread,
+    not the event loop.
+    """
+    if len(pattern) > PREVIEW_MAX_PATTERN:
+        return {"success": False, "error": f"Muster zu lang (höchstens {PREVIEW_MAX_PATTERN} Zeichen)"}
+    if len(text) > PREVIEW_MAX_TEXT:
+        return {"success": False, "error": f"Testtext zu lang (höchstens {PREVIEW_MAX_TEXT} Zeichen)"}
     try:
-        compiled = re.compile(pattern)
-        matches = list(compiled.finditer(text))
-        return {
-            "success": True,
-            "matches": [
-                {"start": m.start(), "end": m.end(), "match": m.group()}
-                for m in matches
-            ],
-            "count": len(matches),
-        }
-    except re.error as e:
-        return {"success": False, "error": str(e)}
+        compiled = regex_engine.compile(pattern)
+        matches = list(compiled.finditer(text, timeout=PREVIEW_TIMEOUT_SECONDS))
+    except TimeoutError:
+        return {"success": False, "error": f"Zeitlimit von {PREVIEW_TIMEOUT_SECONDS:g} s überschritten: das Muster ist zu aufwendig (Backtracking)"}
+    except regex_engine.error as e:
+        return {"success": False, "error": f"Ungültiger regulärer Ausdruck (Position {e.pos})"}
+    return {
+        "success": True,
+        "matches": [
+            {"start": m.start(), "end": m.end(), "match": m.group()}
+            for m in matches
+        ],
+        "count": len(matches),
+    }
 
 
 # ============================================================================
@@ -539,7 +586,7 @@ async def list_api_keys(request: Request, user: dict = Depends(require_auth)):
             request,
             api_keys=api_keys,
             env_key_count=len(API_KEYS_FROM_ENV),
-            new_api_key=request.query_params.get("new_key"),
+            new_api_key=pop_flash(request.cookies.get(SESSION_COOKIE_NAME), "new_api_key"),
         )
         return templates.TemplateResponse(request, "apikeys/list.html", context)
     finally:
@@ -576,7 +623,10 @@ async def create_api_key_submit(
             actor_id=user["id"], actor_username=user["username"],
             target_type="api_key", target_label=prefix, ip_address=_client_ip(request),
         )
-        return RedirectResponse(url=f"/admin/api-keys?new_key={plaintext}", status_code=303)
+        # The plaintext is shown once on the next page view via a one-time flash,
+        # never in the URL (history, logs, Referer).
+        set_flash(request.cookies.get(SESSION_COOKIE_NAME), "new_api_key", plaintext)
+        return RedirectResponse(url="/admin/api-keys", status_code=303)
     finally:
         db.close()
 

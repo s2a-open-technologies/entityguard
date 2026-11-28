@@ -12,6 +12,11 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+### Security
+
+- Behebt die sechs Meldungen des Code-Scanners (CodeQL): Der Regex-Tester (`/admin/preview`) lief als `async def` mit unbegrenztem `re`, ein Muster wie `(a|aa)+$` konnte den ganzen Dienst einfrieren (ReDoS). Er läuft jetzt im Threadpool mit der `regex`-Engine (wie Presidio), 2 s Zeitlimit und Größenlimits und meldet nur noch die Fehlerposition statt der Ausnahme. Ein neu erzeugter API-Schlüssel steht nicht mehr in der URL (`?new_key=…`: Browserverlauf, Logs, Referer, einschleusbar per Link), sondern wird einmalig über eine Session-Flash angezeigt. Die Konstante für die Mindestlänge des Admin-Passworts heißt `_MIN_ADMIN_CREDENTIAL_LENGTH` (Fehlalarm bei „clear-text logging“).
+- Login-Bremse: 5 Fehlversuche pro Benutzer und Adresse bzw. 20 pro Adresse sperren die Adresse 15 Minuten (HTTP 429, `Retry-After`).
+- Antwort-Header auf jeder Antwort (`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`), Admin-Seiten zusätzlich `Cache-Control: no-store`. Das Session-Cookie ist `Secure`, wenn der Browser per HTTPS zugreift (auch hinter einem Proxy mit `X-Forwarded-Proto`).
 ### Fixed
 
 - Deaktivierte Transformer-Modelle (BERT/OpenMed) gaben ihren GPU-Speicher nie zurück: Sie blieben im Modul-Cache, und PyTorch behält freigegebenen Speicher reserviert. Beim Umschalten im Admin und bei `/reload` werden nicht mehr aktive Modelle jetzt aus dem Cache entfernt und der Speicher mit `gc.collect()` und `torch.cuda.empty_cache()` zurückgegeben (gemessen: 3318 MiB mit allen vier Modellen, 419 MiB mit einem, 0 MiB ohne).
