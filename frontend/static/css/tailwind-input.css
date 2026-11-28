@@ -23,6 +23,7 @@
     --color-primary-800: #166534;
     --color-primary-900: #14532d;
 
+    --color-surface: #ffffff;
     --color-accent-500: #16a34a;
     --color-accent-600: #15803d;
 }
@@ -68,11 +69,23 @@
     }
 
     .sidebar {
-        @apply w-64 bg-white border-r border-slate-200 flex flex-col fixed h-screen z-100 shadow-sm;
+        @apply w-64 bg-surface border-r border-slate-200 flex flex-col fixed h-screen z-100 shadow-sm;
     }
 
     .sidebar-header {
         @apply px-6 py-7 border-b border-slate-200;
+    }
+
+    .sidebar-logo-link {
+        @apply flex justify-center;
+    }
+
+    .sidebar-logo {
+        @apply block h-8 w-auto;
+    }
+
+    .app-version {
+        @apply mt-1 text-xs text-slate-400;
     }
 
     .sidebar-header h2 {
@@ -126,7 +139,9 @@
     }
 
     .content {
-        @apply flex-1 ml-64 px-10 py-8;
+        @apply flex-1 ml-64 px-8 py-8;
+        min-width: 0;
+        overflow-x: auto;
         max-width: calc(100vw - 16rem);
     }
 
@@ -181,7 +196,7 @@
      * so loading the redacted image cannot resize the two sides. */
     .content-fullheight .image-preview-wrap {
         @apply min-h-0;
-        flex: 0 0 55%;
+        flex: 1 1 0;
     }
 
     /* Login */
@@ -190,7 +205,7 @@
     }
 
     .login-box {
-        @apply bg-white p-10 rounded-xl shadow-md border border-slate-200;
+        @apply bg-surface p-10 rounded-xl shadow-md border border-slate-200;
     }
 
     .login-box h1 {
@@ -236,6 +251,14 @@
         @apply bg-red-50 border border-red-300 text-red-600;
     }
 
+    .alert-hint {
+        @apply border border-amber-300 bg-amber-50 text-amber-800;
+    }
+
+    .alert-hint a {
+        @apply font-semibold underline;
+    }
+
     .alert-success {
         @apply border border-emerald-300 text-emerald-700;
         background-color: color-mix(in srgb, var(--color-accent-500) 8%, transparent);
@@ -267,7 +290,7 @@
     }
 
     .btn-secondary {
-        @apply bg-white text-slate-800 border border-slate-200;
+        @apply bg-surface text-slate-800 border border-slate-200;
     }
 
     .btn-secondary:hover {
@@ -292,7 +315,7 @@
 
     /* Forms */
     .form {
-        @apply bg-white p-8 rounded-xl shadow-sm border border-slate-200;
+        @apply bg-surface p-8 rounded-xl shadow-sm border border-slate-200;
     }
 
     .form-narrow {
@@ -358,13 +381,13 @@
 
     /* Data tables */
     .data-table {
-        @apply w-full bg-white rounded-xl overflow-hidden shadow-sm border border-slate-200 border-separate;
+        @apply w-full bg-surface rounded-xl overflow-hidden shadow-sm border border-slate-200 border-separate;
         border-spacing: 0;
     }
 
     .data-table th,
     .data-table td {
-        @apply px-5 py-4 text-left;
+        @apply px-2.5 py-4 text-left;
     }
 
     .data-table th {
@@ -383,8 +406,20 @@
         @apply bg-primary-50;
     }
 
-    .data-table td.actions {
-        @apply flex gap-2;
+    .data-table .actions-row {
+        @apply flex flex-nowrap items-center gap-2;
+    }
+
+    .data-table .actions-row .btn {
+        padding-inline: 0.625rem;
+    }
+
+    .data-table .actions-row form {
+        margin: 0;
+    }
+
+    .entity-desc {
+        @apply mt-0.5 text-[0.8125rem] font-normal text-slate-500;
     }
 
     .data-table code {
@@ -429,7 +464,7 @@
     }
 
     .stat-card {
-        @apply relative bg-white p-6 rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all;
+        @apply relative bg-surface p-6 rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all;
     }
 
     .stat-card::before {
@@ -486,7 +521,7 @@
 
     /* Sections */
     .section {
-        @apply bg-white p-7 rounded-xl shadow-sm border border-slate-200 mb-6;
+        @apply bg-surface p-7 rounded-xl shadow-sm border border-slate-200 mb-6;
     }
 
     .section-header {
@@ -500,13 +535,39 @@
     /* Detail view */
     .detail-grid {
         @apply grid gap-6 mb-6;
+        grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
     }
 
     .detail-card {
-        @apply bg-white p-7 rounded-xl shadow-sm border border-slate-200;
+        @apply bg-surface p-7 rounded-xl shadow-sm border border-slate-200;
     }
 
-    .detail-card h3 {
+    .actions a.btn {
+    white-space: nowrap;
+    text-decoration: none;
+}
+
+/* Table link colour must not win over button text colour (green on green). */
+.actions a.btn-primary,
+.actions a.btn-primary:hover {
+    color: #fff;
+}
+
+.actions a.btn-secondary {
+    color: var(--color-slate-800);
+    border: 1px solid var(--color-slate-300);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+}
+
+.actions a.btn-secondary:hover {
+    color: var(--color-slate-800);
+    background-color: var(--color-slate-100);
+    border-color: var(--color-slate-400);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 6px rgb(0 0 0 / 0.1);
+}
+
+.detail-card h3 {
         @apply text-base mb-4 text-slate-500 font-semibold uppercase tracking-wide;
     }
 
@@ -570,7 +631,7 @@
     }
 
     .action-card {
-        @apply flex flex-col items-center justify-center p-7 bg-white rounded-xl no-underline text-slate-800 border border-slate-200 transition-all;
+        @apply flex flex-col items-center justify-center p-7 bg-surface rounded-xl no-underline text-slate-800 border border-slate-200 transition-all;
     }
 
     .action-card:hover {
@@ -671,7 +732,7 @@
     }
 
     .sanitize-panel {
-        @apply relative flex flex-col bg-white border border-slate-200 rounded-xl p-5 shadow-sm min-h-[28rem];
+        @apply relative flex flex-col bg-surface border border-slate-200 rounded-xl p-5 shadow-sm min-h-[28rem];
     }
 
     .sanitize-panel-header {
@@ -737,8 +798,11 @@
         min-height: 20rem;
     }
 
+    /* The stage fills the preview box; the image is scaled to fit it and the
+     * overlay canvas is positioned exactly over the image by JS
+     * (positionImageOverlay), so boxes cannot drift from the pixels. */
     .image-stage {
-        @apply relative flex max-h-full max-w-full;
+        @apply absolute inset-0 flex items-center justify-center;
     }
 
     .image-preview-wrap img {
@@ -746,20 +810,58 @@
     }
 
     #image-ocr-output {
-        @apply mt-3;
-        min-height: 7rem;
-        max-height: 12rem;
+        min-height: 8rem;
+        max-height: 60vh;
         overflow-y: auto;
     }
 
-    .content-fullheight #image-ocr-output {
-        min-height: 0;
-        max-height: none;
-        flex: 1 1 0;
+    .image-panel-foot {
+        @apply overflow-auto;
+        flex: 0 0 7.5rem;
+    }
+
+    .text-modal {
+        @apply fixed inset-0 z-[1000] hidden items-center justify-center bg-slate-900/60 p-6;
+    }
+
+    .text-modal.is-open {
+        @apply flex;
+    }
+
+    .text-modal-box {
+        @apply flex w-full max-w-3xl flex-col rounded-xl bg-surface p-6 shadow-xl;
+        max-height: 90vh;
     }
 
     .image-stage canvas {
-        @apply pointer-events-none absolute inset-0 h-full w-full;
+        @apply pointer-events-none absolute;
+    }
+
+    .image-preview-wrap img,
+    .image-preview-wrap canvas {
+        cursor: zoom-in;
+    }
+
+    /* Full-size view: click a preview to read the page at natural scale. */
+    .image-zoom {
+        @apply fixed inset-0 z-[1000] hidden overflow-auto bg-slate-900/80 p-6;
+    }
+
+    .image-zoom.is-open {
+        @apply block;
+    }
+
+    .image-zoom-frame {
+        @apply relative mx-auto;
+        width: min(100%, 1100px);
+    }
+
+    .image-zoom-frame img {
+        @apply block w-full rounded bg-surface shadow-xl;
+    }
+
+    .image-zoom-frame img.zoom-overlay {
+        @apply pointer-events-none absolute inset-0 h-full w-full bg-transparent shadow-none;
     }
 
     .image-placeholder {
@@ -783,7 +885,8 @@
     }
 
     .ph::after {
-        @apply absolute left-0 bottom-full mb-1.5 z-50 whitespace-nowrap rounded-md px-2 py-1 text-[0.8125rem] font-normal bg-slate-800 text-white text-left;
+        @apply absolute left-0 bottom-full mb-1.5 z-50 whitespace-nowrap rounded-md px-2 py-1 text-[0.8125rem] font-normal text-white text-left;
+        background-color: #1e293b;
         content: attr(data-original);
         opacity: 0;
         pointer-events: none;
@@ -895,14 +998,7 @@
 
     .content-fullheight .image-preview-wrap {
         flex: 0 0 auto;
-        height: 18rem;
-    }
-
-    .content-fullheight #image-ocr-output {
-        flex: 0 0 auto;
-        min-height: 7rem;
-        max-height: 12rem;
-        overflow-y: auto;
+        height: 26rem;
     }
 
     .sanitize-panel {
@@ -918,4 +1014,241 @@
         left: 50%;
         transform: translateX(-50%);
     }
+}
+
+/*
+ * Dark mode: Tailwind utilities read the palette through CSS variables, so the
+ * dark theme only swaps the variables (slate scale inverted). Follows the
+ * system setting until the user picks a theme with the sidebar toggle
+ * (data-theme on <html>, stored in localStorage).
+ */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --color-surface: #1e293b;
+    --color-slate-50: #0f172a;
+    --color-slate-100: #1e293b;
+    --color-slate-200: #334155;
+    --color-slate-300: #475569;
+    --color-slate-400: #64748b;
+    --color-slate-500: #94a3b8;
+    --color-slate-600: #cbd5e1;
+    --color-slate-700: #e2e8f0;
+    --color-slate-800: #f1f5f9;
+    --color-slate-900: #f8fafc;
+    --color-primary-50: #052e16;
+    --color-primary-100: #14532d;
+    --color-primary-600: #22c55e;
+    --color-primary-700: #4ade80;
+    --color-red-50: #450a0a;
+    --color-red-300: #991b1b;
+    --color-red-600: #fca5a5;
+    --color-amber-50: #451a03;
+    --color-amber-300: #92400e;
+    --color-amber-800: #fcd34d;
+    --color-emerald-300: #047857;
+    --color-emerald-700: #6ee7b7;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --color-surface: #1e293b;
+        --color-slate-50: #0f172a;
+        --color-slate-100: #1e293b;
+        --color-slate-200: #334155;
+        --color-slate-300: #475569;
+        --color-slate-400: #64748b;
+        --color-slate-500: #94a3b8;
+        --color-slate-600: #cbd5e1;
+        --color-slate-700: #e2e8f0;
+        --color-slate-800: #f1f5f9;
+        --color-slate-900: #f8fafc;
+        --color-primary-50: #052e16;
+        --color-primary-100: #14532d;
+        --color-primary-600: #22c55e;
+        --color-primary-700: #4ade80;
+        --color-red-50: #450a0a;
+        --color-red-300: #991b1b;
+        --color-red-600: #fca5a5;
+        --color-amber-50: #451a03;
+        --color-amber-300: #92400e;
+        --color-amber-800: #fcd34d;
+        --color-emerald-300: #047857;
+        --color-emerald-700: #6ee7b7;
+    }
+}
+
+/* Gradient buttons keep their light text on the brighter dark-mode green. */
+:root[data-theme="dark"] .btn-primary {
+    --color-primary-600: #16a34a;
+    --color-primary-700: #15803d;
+}
+
+.code-block {
+    margin: 0.5rem 0 1.25rem;
+    padding: 0.875rem 1rem;
+    overflow-x: auto;
+    border: 1px solid var(--color-slate-200);
+    border-radius: 0.5rem;
+    background-color: var(--color-slate-100);
+    color: var(--color-slate-800);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.55;
+}
+
+.code-block code {
+    background: none;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+}
+
+/* User menu (bottom of the sidebar): popover with theme switch, password, logout */
+.user-menu {
+    position: relative;
+}
+
+.user-menu-trigger {
+    display: flex;
+    width: 100%;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    border: 0;
+    border-radius: 0.5rem;
+    background: none;
+    cursor: pointer;
+    text-align: left;
+    font: inherit;
+    color: var(--color-slate-800);
+}
+
+.user-menu-trigger:hover {
+    background-color: var(--color-slate-100);
+}
+
+.user-avatar {
+    display: inline-flex;
+    height: 2rem;
+    width: 2rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background-color: var(--color-primary-600);
+    color: #fff;
+    font-weight: 700;
+    font-size: 0.875rem;
+}
+
+.user-menu-text {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.user-menu-chevron {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    color: var(--color-slate-400);
+    transition: transform 0.15s;
+}
+
+.user-menu-trigger[aria-expanded="true"] .user-menu-chevron {
+    transform: rotate(180deg);
+}
+
+.user-menu-popover {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 0.5rem);
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0.5rem;
+    border: 1px solid var(--color-slate-200);
+    border-radius: 0.75rem;
+    background-color: var(--color-surface);
+    box-shadow: 0 10px 25px rgb(0 0 0 / 0.15);
+}
+
+.user-menu-popover[hidden] {
+    display: none;
+}
+
+.theme-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem;
+    margin-bottom: 0.375rem;
+    padding: 0.25rem;
+    border-radius: 0.5rem;
+    background-color: var(--color-slate-100);
+}
+
+.theme-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.5rem;
+    border: 0;
+    border-radius: 0.375rem;
+    background: none;
+    cursor: pointer;
+    font: inherit;
+    font-size: 0.8125rem;
+    color: var(--color-slate-500);
+}
+
+.theme-btn .icon {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+.theme-btn[aria-pressed="true"] {
+    background-color: var(--color-surface);
+    color: var(--color-slate-800);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.user-menu-item {
+    display: block;
+    padding: 0.5rem 0.625rem;
+    border-radius: 0.5rem;
+    color: var(--color-slate-700);
+    font-size: 0.875rem;
+    text-decoration: none;
+}
+
+.user-menu-item:hover {
+    background-color: var(--color-slate-100);
+    color: var(--color-primary-600);
+}
+
+.detail-card h3 {
+    overflow-wrap: anywhere;
+}
+
+.help-text a,
+.detail-card a {
+    color: var(--color-primary-600);
+    font-weight: 600;
+    text-decoration: underline;
+}
+
+/* Logo: dark wordmark on light, light wordmark on dark (an <img> cannot see data-theme). */
+.sidebar-logo-dark { display: none; }
+:root[data-theme="dark"] .sidebar-logo-light { display: none; }
+:root[data-theme="dark"] .sidebar-logo-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .sidebar-logo-light { display: none; }
+    :root:not([data-theme="light"]) .sidebar-logo-dark { display: block; }
 }

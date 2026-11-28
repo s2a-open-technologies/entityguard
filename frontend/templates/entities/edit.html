@@ -4,9 +4,11 @@
 
 {% block content %}
 <div class="page-header">
-    <h1>Entität bearbeiten: {{ entity.name }}</h1>
+    <h1>Stammdaten: {{ entity.name }}</h1>
     <a href="/admin/entities" class="btn btn-secondary">Zurück zur Liste</a>
 </div>
+
+<p class="help-text">Hier ändern Sie nur Name, Platzhalter, Beschreibung und Status. Regex, Stichwörter und Kontextwörter pflegen Sie unter <a href="/admin/entities/{{ entity.id }}">Muster &amp; Kontext</a>.</p>
 
 <form method="POST" action="/admin/entities/{{ entity.id }}/edit" class="form">
     <div class="form-group">

@@ -13,7 +13,7 @@
 <p class="help-text">
     Eine Entität ist die zentrale Einheit: Sie legt fest, welche Art sensibler Daten erkannt wird und wie sie im
     anonymisierten Text ersetzt wird. Muster (Regex oder Stichwörter) und Kontextwörter hängen direkt an der
-    Entität und werden auf ihrer Detailseite verwaltet. Mehr dazu in der <a href="/admin/howto">Anleitung</a>.
+    Entität und werden unter <strong>Muster &amp; Kontext</strong> verwaltet. <strong>Stammdaten</strong> ändert nur Name, Platzhalter, Beschreibung und Status. Mehr dazu in den <a href="/admin/howto">Handbüchern</a>.
 </p>
 
 {% if entities %}
@@ -24,7 +24,6 @@
             <th>Platzhalter</th>
             <th>Muster</th>
             <th>Erkennung</th>
-            <th>Beschreibung</th>
             <th>Status</th>
             <th>Aktionen</th>
         </tr>
@@ -35,6 +34,7 @@
         <tr>
             <td>
                 <a href="/admin/entities/{{ entity.id }}"><strong>{{ entity.name }}</strong></a>
+                {% if entity.description %}<div class="entity-desc">{{ entity.description }}</div>{% endif %}
             </td>
             <td><code>{{ entity.placeholder }}</code></td>
             <td>{{ pattern_counts.get(entity.id, 0) }}</td>
@@ -42,28 +42,27 @@
                 {% if sources %}
                 <div class="source-chips">
                     {% for source in sources %}
-                    <span class="source-chip">{{ source }}</span>
+                    <span class="source-chip" title="{{ source }}">{{ source | replace("Modell: ", "") | replace("transformer_pii_", "") | replace("transformer_ner_", "") }}</span>
                     {% endfor %}
                 </div>
                 {% else %}
                 <span class="badge badge-warning" title="Weder Muster noch Standard-Engine noch aktives Modell erkennen diese Entität">⚠ nicht erkannt</span>
                 {% endif %}
             </td>
-            <td>{{ entity.description or '-' }}</td>
             <td>
                 <span class="badge {% if entity.is_active %}badge-success{% else %}badge-secondary{% endif %}">
                     {% if entity.is_active %}Aktiv{% else %}Inaktiv{% endif %}
                 </span>
             </td>
-            <td class="actions">
-                <a href="/admin/entities/{{ entity.id }}" class="btn btn-secondary btn-sm">Ansehen</a>
+            <td class="actions"><div class="actions-row">
+                <a href="/admin/entities/{{ entity.id }}" class="btn btn-primary btn-sm" title="Regex, Stichwörter und Kontextwörter dieser Entität">Muster &amp; Kontext</a>
                 {% if user.role == 'admin' %}
-                <a href="/admin/entities/{{ entity.id }}/edit" class="btn btn-secondary btn-sm">Bearbeiten</a>
+                <a href="/admin/entities/{{ entity.id }}/edit" class="btn btn-secondary btn-sm" title="Name, Platzhalter, Beschreibung und Status ändern">Stammdaten</a>
                 <form method="POST" action="/admin/entities/{{ entity.id }}/delete" class="inline-form" onsubmit="return confirm('Diese Entität wirklich löschen?')">
                     <button type="submit" class="btn btn-danger btn-sm">Löschen</button>
                 </form>
                 {% endif %}
-            </td>
+                </div></td>
         </tr>
         {% endfor %}
     </tbody>
