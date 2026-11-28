@@ -10,8 +10,8 @@
         <h1>Anonymisieren</h1>
         <div class="sanitize-mode-switch" role="tablist" aria-label="Modus">
             <button type="button" id="mode-text-btn" class="tab-btn active" role="tab" aria-selected="true">Text</button>
-            <button type="button" id="mode-image-btn" class="tab-btn" role="tab" aria-selected="false">Bild</button>
-            <span class="badge badge-warning" title="Die Bilderkennung befindet sich in der Beta-Phase.">Beta</span>
+            <button type="button" id="mode-image-btn" class="tab-btn" role="tab" aria-selected="false">Dokument</button>
+            <span class="badge badge-warning" title="Bild- und Dokumenterkennung befinden sich in der Beta-Phase.">Beta</span>
         </div>
     </div>
 
@@ -21,8 +21,10 @@
     </p>
     <p class="help-text" id="image-help" style="display: none;">
         <strong>Beta:</strong> Die Bilderkennung befindet sich in der Beta-Phase. Ergebnisse bitte vor
-        der Weiterverwendung prüfen. Bild laden &ndash; links siehst du das Original mit roten
-        Markierungen, rechts das redigierte Ergebnis. Der erkannte Text wird zusätzlich maskiert angezeigt.
+        der Weiterverwendung prüfen. Bild oder PDF laden &ndash; links siehst du das Original mit roten
+        Markierungen, rechts das redigierte Ergebnis. Bei PDFs entscheidet EntityGuard pro Seite selbst, ob die
+        Textebene gelesen oder per OCR erkannt wird, und du blätterst durch die Seiten. Der erkannte Text wird
+        zusätzlich maskiert angezeigt.
     </p>
 
     <div id="text-mode">
@@ -70,13 +72,18 @@
                 <div class="sanitize-panel-header">
                     <h2 class="sanitize-panel-title">Original</h2>
                     <div class="sanitize-panel-actions">
-                        <button type="button" id="load-image-btn" class="btn btn-secondary btn-sm">Bild laden</button>
-                        <input type="file" id="image-input" accept="image/png,image/jpeg,image/webp" hidden>
+                        <div id="page-nav" class="page-nav" style="display: none;">
+                            <button type="button" id="page-prev" class="btn btn-secondary btn-sm" aria-label="Vorherige Seite">&lsaquo;</button>
+                            <span id="page-label" class="page-label">Seite 1 / 1</span>
+                            <button type="button" id="page-next" class="btn btn-secondary btn-sm" aria-label="Nächste Seite">&rsaquo;</button>
+                        </div>
+                        <button type="button" id="load-image-btn" class="btn btn-secondary btn-sm">Datei laden</button>
+                        <input type="file" id="image-input" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden>
                         <button type="button" id="clear-image-btn" class="btn btn-secondary btn-sm">Leeren</button>
                     </div>
                 </div>
                 <div class="image-preview-wrap" id="image-original-wrap">
-                    <span class="image-placeholder" id="image-placeholder">Bild hier ablegen (PNG, JPEG, WebP)</span>
+                    <span class="image-placeholder" id="image-placeholder">Bild oder PDF hier ablegen (PNG, JPEG, WebP, PDF)</span>
                     <div class="image-stage" id="image-stage">
                         <img id="image-original" alt="Originalbild" style="display: none;">
                         <canvas id="image-overlay"></canvas>
@@ -92,7 +99,7 @@
                         <polyline points="7 10 12 15 17 10"/>
                         <line x1="12" y1="15" x2="12" y2="3"/>
                     </svg>
-                    <span>Bild hier ablegen</span>
+                    <span>Datei hier ablegen</span>
                 </div>
             </section>
 
@@ -177,6 +184,12 @@ document.addEventListener('DOMContentLoaded', function() {
     document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeOcrText(); });
     const imageDropOverlay = document.getElementById('image-drop-overlay');
     const downloadImageBtn = document.getElementById('download-image-btn');
+    const pageNav = document.getElementById('page-nav');
+    const pagePrev = document.getElementById('page-prev');
+    const pageNext = document.getElementById('page-next');
+    const pageLabel = document.getElementById('page-label');
+    let pdfState = null;       // { data, index } while a PDF result is shown
+    let downloadKind = 'png';  // 'png' (image) or 'pdf' (document)
 
     const DEBOUNCE_MS = 600;
     let debounceTimer = null;
@@ -374,6 +387,109 @@ document.addEventListener('DOMContentLoaded', function() {
         return file && (/^image\/(png|jpeg|webp)$/.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name));
     }
 
+    function isPdf(file) {
+        return file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name));
+    }
+
+    const SOURCE_LABELS = { 'text-layer': 'Textebene', 'ocr': 'OCR', 'no-text': 'kein Text' };
+
+    function base64ToBlobUrl(b64, type) {
+        const bytes = Uint8Array.from(atob(b64), function(c) { return c.charCodeAt(0); });
+        return URL.createObjectURL(new Blob([bytes], { type: type }));
+    }
+
+    function showPdfPage(index) {
+        if (!pdfState) return;
+        const data = pdfState.data;
+        const page = data.pages[index];
+        pdfState.index = index;
+        pageLabel.textContent = 'Seite ' + page.page + ' / ' + data.page_count;
+        pagePrev.disabled = index === 0;
+        pageNext.disabled = index === data.pages.length - 1;
+
+        const seq = imageRequestSeq;
+        imageOriginal.onload = function() {
+            if (seq !== imageRequestSeq) return;
+            imageOriginal.style.display = '';
+            drawImageOverlay(page.redactions || [], page.width, page.height);
+        };
+        imageOriginal.src = 'data:image/jpeg;base64,' + page.original_image_base64;
+        lastRedactedDataUri = 'data:image/png;base64,' + page.sanitized_image_base64;
+        imageRedacted.src = lastRedactedDataUri;
+        imageRedacted.style.display = '';
+        imageRedactedPlaceholder.style.display = 'none';
+
+        imageMeta.replaceChildren();
+        const parts = [
+            SOURCE_LABELS[page.source] || page.source,
+            (page.redactions || []).length + ' Bereiche',
+            data.text_layer_pages + ' Seiten Textebene, ' + data.ocr_pages + ' OCR',
+            Math.round((data.latency_ms || 0) / 100) / 10 + ' s gesamt'
+        ];
+        for (const text of parts) {
+            const span = document.createElement('span');
+            span.textContent = text;
+            imageMeta.appendChild(span);
+        }
+        for (const warning of page.warnings || []) {
+            const span = document.createElement('span');
+            span.className = 'sanitize-hint-error';
+            span.textContent = warning;
+            imageMeta.appendChild(span);
+        }
+        renderInto(imageOcrOutput, page.sanitized_text || '', data.mapping || {});
+        if (!page.sanitized_text) {
+            imageOcrOutput.classList.add('is-empty');
+            imageOcrOutput.textContent = 'Kein Text erkannt.';
+        }
+    }
+
+    async function loadDocument(file) {
+        clearImageError();
+        const isPdfFile = isPdf(file);
+        const seq = ++imageRequestSeq;
+        pdfState = null;
+        pageNav.style.display = 'none';
+        imagePlaceholder.style.display = 'none';
+        imageOriginal.style.display = 'none';
+        imageRedacted.style.display = 'none';
+        imageRedactedPlaceholder.style.display = '';
+        imageMeta.replaceChildren();
+        imageChips.style.display = 'none';
+        downloadImageBtn.style.display = 'none';
+        ocrTextBtn.style.display = 'none';
+        showImageStatus('Analysiert ...', false, true);
+
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+            const response = await fetch('/admin/sanitize/api/document', { method: 'POST', body: formData });
+            if (!response.ok) {
+                let detail = 'Server antwortete mit Status ' + response.status;
+                try {
+                    const errorData = await response.json();
+                    if (errorData && errorData.detail) detail = errorData.detail;
+                } catch (ignored) {}
+                throw new Error(detail);
+            }
+            const data = await response.json();
+            if (seq !== imageRequestSeq) return;
+            pdfState = { data: data, index: 0 };
+            pageNav.style.display = data.page_count > 1 ? 'inline-flex' : 'none';
+            downloadKind = isPdfFile ? 'pdf' : 'png';
+            downloadImageBtn.textContent = isPdfFile ? 'PDF laden' : 'PNG laden';
+            downloadImageBtn.style.display = 'inline-flex';
+            ocrTextBtn.style.display = 'inline-flex';
+            renderChipsInto(imageChips, data.mapping || {});
+            showPdfPage(0);
+            const count = Object.keys(data.mapping || {}).length;
+            showImageStatus(count + (count === 1 ? ' Stelle geschwärzt' : ' Stellen geschwärzt'), false, false);
+        } catch (error) {
+            if (seq !== imageRequestSeq) return;
+            showImageStatus('Fehler: ' + error.message, true, false);
+        }
+    }
+
     function showImageError(message) {
         imageError.textContent = message;
         imageError.style.display = 'block';
@@ -469,121 +585,23 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    function renderImageMeta(data) {
-        imageMeta.replaceChildren();
-        const maskCount = Object.keys(data.mapping || {}).length;
-        const redactionCount = (data.redactions || []).length;
-        const parts = [
-            (data.ocr_engine === 'rapidocr' ? 'RapidOCR' : 'Tesseract') + ' (' + (data.ocr_device || 'cpu').toUpperCase() + ')',
-            Math.round(data.latency_ms || 0) + ' ms',
-            'Konfidenz ' + Math.round((data.ocr_confidence || 0) * 100) + ' %',
-            maskCount > 0 ? maskCount + ' Stellen' : redactionCount + ' Bereiche'
-        ];
-        for (const text of parts) {
-            const span = document.createElement('span');
-            span.textContent = text;
-            imageMeta.appendChild(span);
-        }
-        for (const warning of data.warnings || []) {
-            const span = document.createElement('span');
-            span.className = 'sanitize-hint-error';
-            span.textContent = warning;
-            imageMeta.appendChild(span);
-        }
-    }
-
-    async function sendImage(file) {
-        const seq = ++imageRequestSeq;
-        showImageStatus('Analysiert ...', false, true);
-        clearImageError();
-        imageRedacted.style.display = 'none';
-        imageRedactedPlaceholder.style.display = '';
-        imageMeta.replaceChildren();
-        imageChips.style.display = 'none';
-        imageOcrOutput.classList.add('is-empty');
-        imageOcrOutput.textContent = 'Der erkannte Text erscheint hier ...';
-        downloadImageBtn.style.display = 'none';
-        ocrTextBtn.style.display = 'none';
-        lastRedactedDataUri = '';
-
-        const formData = new FormData();
-        formData.append('file', file);
-
-        try {
-            const response = await fetch('/admin/sanitize/api/image', {
-                method: 'POST',
-                body: formData
-            });
-            if (!response.ok) {
-                let detail = 'Server antwortete mit Status ' + response.status;
-                try {
-                    const errorData = await response.json();
-                    if (errorData && errorData.detail) detail = errorData.detail;
-                } catch (ignored) {}
-                throw new Error(detail);
-            }
-            const data = await response.json();
-            if (seq !== imageRequestSeq) return;
-
-            lastRedactedDataUri = 'data:image/png;base64,' + data.sanitized_image_base64;
-            imageRedacted.src = lastRedactedDataUri;
-            imageRedacted.style.display = '';
-            imageRedactedPlaceholder.style.display = 'none';
-
-            drawImageOverlay(data.redactions || [], data.image_width, data.image_height);
-            renderImageMeta(data);
-            renderChipsInto(imageChips, data.mapping || {});
-            renderInto(imageOcrOutput, data.sanitized_text || '', data.mapping || {});
-            if (!data.sanitized_text) {
-                imageOcrOutput.classList.add('is-empty');
-                imageOcrOutput.textContent = 'Kein Text erkannt.';
-            }
-            downloadImageBtn.style.display = 'inline-flex';
-            ocrTextBtn.style.display = 'inline-flex';
-
-            const count = Object.keys(data.mapping || {}).length;
-            const redactionCount = (data.redactions || []).length;
-            if (!data.ocr_text) {
-                showImageStatus('Kein Text erkannt', false, false);
-            } else if (count === 0 && redactionCount === 0) {
-                showImageStatus('Keine sensiblen Daten erkannt', false, false);
-            } else if (count > 0) {
-                showImageStatus(count + (count === 1 ? ' Stelle geschwärzt' : ' Stellen geschwärzt'), false, false);
-            } else {
-                showImageStatus(redactionCount + (redactionCount === 1 ? ' Bereich geschwärzt' : ' Bereiche geschwärzt'), false, false);
-            }
-        } catch (error) {
-            if (seq !== imageRequestSeq) return;
-            showImageStatus('Fehler: ' + error.message, true, false);
-        }
-    }
-
     function loadImage(file) {
         if (!file) return;
-        if (!isAllowedImage(file)) {
-            showImageError('Nur PNG, JPEG und WebP werden unterstützt.');
+        pdfState = null;
+        pageNav.style.display = 'none';
+        if (!isPdf(file) && !isAllowedImage(file)) {
+            showImageError('Nur PNG, JPEG, WebP und PDF werden unterstützt.');
             return;
         }
-        const seq = ++imageRequestSeq;
-        clearImageError();
-        if (originalObjectUrl) URL.revokeObjectURL(originalObjectUrl);
-        originalObjectUrl = URL.createObjectURL(file);
-        imageOriginal.onload = function() {
-            if (seq !== imageRequestSeq) return;
-            imagePlaceholder.style.display = 'none';
-            imageOriginal.style.display = '';
-            imageRedacted.style.display = 'none';
-            imageRedactedPlaceholder.style.display = '';
-            imageOverlay.width = imageOriginal.naturalWidth;
-            imageOverlay.height = imageOriginal.naturalHeight;
-            positionImageOverlay();
-            sendImage(file);
-        };
-        imageOriginal.src = originalObjectUrl;
+        loadDocument(file);
     }
 
     function clearImage() {
         imageRequestSeq++;
+        pdfState = null;
+        pageNav.style.display = 'none';
+        downloadKind = 'png';
+        downloadImageBtn.textContent = 'PNG laden';
         if (originalObjectUrl) {
             URL.revokeObjectURL(originalObjectUrl);
             originalObjectUrl = '';
@@ -609,7 +627,23 @@ document.addEventListener('DOMContentLoaded', function() {
 
     clearImageBtn.addEventListener('click', clearImage);
 
+    pagePrev.addEventListener('click', function() { if (pdfState) showPdfPage(Math.max(0, pdfState.index - 1)); });
+    pageNext.addEventListener('click', function() {
+        if (pdfState) showPdfPage(Math.min(pdfState.data.pages.length - 1, pdfState.index + 1));
+    });
+
     downloadImageBtn.addEventListener('click', function() {
+        if (downloadKind === 'pdf' && pdfState) {
+            const url = base64ToBlobUrl(pdfState.data.sanitized_pdf_base64, 'application/pdf');
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'entityguard-redigiert.pdf';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
+            return;
+        }
         if (!lastRedactedDataUri) return;
         const link = document.createElement('a');
         link.href = lastRedactedDataUri;

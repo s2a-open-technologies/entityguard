@@ -745,6 +745,13 @@
 
     .sanitize-panel-actions {
         @apply flex items-center gap-2;
+        flex-wrap: nowrap;
+        white-space: nowrap;
+        min-width: 0;
+    }
+
+    .sanitize-panel-actions .btn {
+        white-space: nowrap;
     }
 
     .sanitize-input {
@@ -783,6 +790,9 @@
 
     .sanitize-status {
         @apply inline-flex items-center gap-2 text-[0.8125rem] text-slate-500;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
 
     .sanitize-status.error {
@@ -1082,6 +1092,18 @@
 :root[data-theme="dark"] .btn-primary {
     --color-primary-600: #16a34a;
     --color-primary-700: #15803d;
+}
+
+.page-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.page-label {
+    font-size: 0.8125rem;
+    color: var(--color-slate-500);
+    white-space: nowrap;
 }
 
 .code-block {

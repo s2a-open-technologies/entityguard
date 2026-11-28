@@ -47,7 +47,7 @@
             <input type="checkbox" name="ocr_enabled" value="true" {% if values.ocr_enabled == 'true' %}checked{% endif %} {% if 'ocr_enabled' in env_overrides %}disabled{% endif %}>
             Bildverarbeitung aktivieren
         </label>
-        <small>Deaktiviert liefert <code>/api/v1/sanitize/image</code> und die Admin-Vorschau 404.</small>
+        <small>Deaktiviert liefert <code>/api/v1/sanitize/documents</code> für Bilder und Seiten ohne Textebene sowie die Admin-Vorschau 404. PDFs mit Textebene funktionieren weiter.</small>
         {% if 'ocr_enabled' in env_overrides %}<small>Per {{ env_names.ocr_enabled }} überschrieben.</small>{% endif %}
     </div>
 
