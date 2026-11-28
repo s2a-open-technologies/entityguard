@@ -28,6 +28,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel
 
 from backend.components import CustomAnalyzer
+from backend.components.cstm_analyzer import release_gpu_memory
 from backend.components.document_sanitizer import DocumentSanitizerError, sanitize_document_bytes
 from backend.config import (
     DOCUMENT_DPI,
@@ -264,6 +265,7 @@ def reload_patterns(api_key=Depends(require_api_key)):
             # Subtract built-in recognizers (spacy_nlp, pattern_recognizer)
             custom_count = max(0, len(recognizers_list) - 1)
             _analyzer = analyzer
+            release_gpu_memory()
             return ReloadResponse(
                 success=True,
                 recognizers_count=custom_count,

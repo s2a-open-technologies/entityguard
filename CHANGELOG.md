@@ -12,6 +12,9 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Deaktivierte Transformer-Modelle (BERT/OpenMed) gaben ihren GPU-Speicher nie zurück: Sie blieben im Modul-Cache, und PyTorch behält freigegebenen Speicher reserviert. Beim Umschalten im Admin und bei `/reload` werden nicht mehr aktive Modelle jetzt aus dem Cache entfernt und der Speicher mit `gc.collect()` und `torch.cuda.empty_cache()` zurückgegeben (gemessen: 3318 MiB mit allen vier Modellen, 419 MiB mit einem, 0 MiB ohne).
 ## [1.3.1] — 2026-11-28
 
 ### Changed

@@ -32,7 +32,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from backend.components.bert_recognizer import BERT_MODEL_REGISTRY, gpu_available
-from backend.components.cstm_analyzer import CustomAnalyzer
+from backend.components.cstm_analyzer import CustomAnalyzer, release_gpu_memory
 from backend.components.ocr import available_engines, clear_ocr_cache
 from backend.ocr_settings import (
     DEFAULTS as OCR_DEFAULTS,
@@ -383,6 +383,7 @@ async def reload_analyzer(request: Request, user: dict = Depends(require_admin))
         recognizers_list = list(analyzer.analyzer.registry.recognizers)
         custom_count = max(0, len(recognizers_list) - 1)
         anonymizer_module._analyzer = analyzer
+        release_gpu_memory()  # deactivated models are only freed once the old analyzer is gone
         log_audit(
             db, action="reload", summary=f"Analyzer neu geladen ({custom_count} Recognizer)",
             actor_id=user["id"], actor_username=user["username"],
@@ -1299,6 +1300,7 @@ async def toggle_model(
         try:
             analyzer = CustomAnalyzer(language="de", db=db)
             anonymizer_module._analyzer = analyzer
+            release_gpu_memory()  # free the GPU memory of a model that was just switched off
             logger.info(f"Analyzer rebuilt after toggling model '{model_key}'")
         except Exception as e:
             logger.error(f"Error rebuilding analyzer after model toggle: {e}")
