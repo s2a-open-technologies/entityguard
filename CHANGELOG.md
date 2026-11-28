@@ -12,6 +12,8 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-11-28
+
 ### Changed
 
 - Admin-UI: Die Seite „Anleitung“ ist durch **API & Handbuch** ersetzt: Verweise auf Benutzer-/Administrationshandbuch, API-Referenz und Beispiele sowie ein Schnellstart mit Beispielcode (curl, Python, JavaScript, Bild, mehrere PDFs, Fehlercodes) mit der echten Server-URL.
@@ -395,7 +397,8 @@ section as the GitHub Release notes.
 - Keine sicherheitsrelevanten Änderungen in diesem Release. (Der Fail-Closed-
   Grundsatz von `/api/v1/entityguard/sanitize` ist unverändert.)
 
-[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/s2a-open-technologies/entityguard/compare/v1.1.1...v1.2.0
