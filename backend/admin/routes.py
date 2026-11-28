@@ -93,6 +93,18 @@ templates.env.globals["app_version"] = get_version()
 VALID_ROLES = ("admin", "viewer")
 
 
+def _entity_redirect(db, entity_id: int) -> RedirectResponse:
+    """Redirect to an entity's detail page.
+
+    The target id is read from the database row, not echoed from the request, so
+    the redirect target is never request-controlled; an unknown id is a 404.
+    """
+    entity = get_entity(db, entity_id)
+    if not entity:
+        raise HTTPException(status_code=404, detail="Entität nicht gefunden")
+    return RedirectResponse(url=f"/admin/entities/{entity.id}", status_code=303)
+
+
 def _is_https(request: Request) -> bool:
     """True when the client used HTTPS (also behind a reverse proxy that sets X-Forwarded-Proto)."""
     forwarded = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
@@ -1112,7 +1124,7 @@ async def create_pattern_submit(
             actor_id=user["id"], actor_username=user["username"],
             target_type="pattern", target_label=name, ip_address=_client_ip(request),
         )
-        return RedirectResponse(url=f"/admin/entities/{entity_id}", status_code=303)
+        return _entity_redirect(db, entity_id)
     finally:
         db.close()
 
@@ -1195,7 +1207,7 @@ async def delete_pattern_submit(
             target_type="pattern", target_id=pattern_id, target_label=label,
             ip_address=_client_ip(request),
         )
-        return RedirectResponse(url=f"/admin/entities/{entity_id}", status_code=303)
+        return _entity_redirect(db, entity_id)
     finally:
         db.close()
 
@@ -1210,6 +1222,8 @@ async def create_context_word_submit(
     """Create one or more (comma-separated) context words for an entity."""
     db = SessionLocal()
     try:
+        if not get_entity(db, entity_id):
+            raise HTTPException(status_code=404, detail="Entität nicht gefunden")
         terms = [w.strip() for w in re.split(r"[,\n;]+", word) if w.strip()]
         for term in terms:
             create_context_word(db, word=term, entity_id=entity_id)
@@ -1220,7 +1234,7 @@ async def create_context_word_submit(
                 target_type="context_word", target_id=entity_id,
                 ip_address=_client_ip(request),
             )
-        return RedirectResponse(url=f"/admin/entities/{entity_id}", status_code=303)
+        return _entity_redirect(db, entity_id)
     finally:
         db.close()
 
@@ -1246,7 +1260,7 @@ async def delete_context_word_submit(
             target_type="context_word", target_id=context_word_id, target_label=label,
             ip_address=_client_ip(request),
         )
-        return RedirectResponse(url=f"/admin/entities/{entity_id}", status_code=303)
+        return _entity_redirect(db, entity_id)
     finally:
         db.close()
 
