@@ -15,6 +15,7 @@ section as the GitHub Release notes.
 ### Security
 
 - Behebt die sechs Meldungen des Code-Scanners (CodeQL): Der Regex-Tester (`/admin/preview`) lief als `async def` mit unbegrenztem `re`, ein Muster wie `(a|aa)+$` konnte den ganzen Dienst einfrieren (ReDoS). Er läuft jetzt im Threadpool mit der `regex`-Engine (wie Presidio), 2 s Zeitlimit und Größenlimits und meldet nur noch die Fehlerposition statt der Ausnahme. Ein neu erzeugter API-Schlüssel steht nicht mehr in der URL (`?new_key=…`: Browserverlauf, Logs, Referer, einschleusbar per Link), sondern wird einmalig über eine Session-Flash angezeigt. Die Konstante für die Mindestlänge des Admin-Passworts heißt `_MIN_ADMIN_CREDENTIAL_LENGTH` (Fehlalarm bei „clear-text logging“).
+- Weiterleitungen auf die Entitäts-Detailseite übernehmen die ID aus der Datenbankzeile statt aus der Anfrage (zwei weitere CodeQL-Meldungen „URL redirection“); eine unbekannte Entität liefert 404, und Kontextwörter werden nur noch für existierende Entitäten angelegt.
 - Login-Bremse: 5 Fehlversuche pro Benutzer und Adresse bzw. 20 pro Adresse sperren die Adresse 15 Minuten (HTTP 429, `Retry-After`).
 - Antwort-Header auf jeder Antwort (`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`), Admin-Seiten zusätzlich `Cache-Control: no-store`. Das Session-Cookie ist `Secure`, wenn der Browser per HTTPS zugreift (auch hinter einem Proxy mit `X-Forwarded-Proto`).
 ### Fixed

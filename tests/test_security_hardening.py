@@ -143,3 +143,18 @@ def test_cookie_is_secure_behind_https_proxy_only():
     assert routes._is_https(req("https")) is True
     assert routes._is_https(req("http", "https")) is True
     assert routes._is_https(req("http")) is False
+
+
+# ---- redirects ------------------------------------------------------------------
+
+def test_entity_redirect_uses_the_database_id_and_404s_for_unknown_entities(monkeypatch):
+    from types import SimpleNamespace
+
+    from fastapi import HTTPException
+
+    monkeypatch.setattr(routes, "get_entity", lambda db, i: SimpleNamespace(id=7) if i == 7 else None)
+    response = routes._entity_redirect(object(), 7)
+    assert response.status_code == 303 and response.headers["location"] == "/admin/entities/7"
+    with pytest.raises(HTTPException) as exc:
+        routes._entity_redirect(object(), 999)
+    assert exc.value.status_code == 404
