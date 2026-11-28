@@ -12,6 +12,8 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-11-28
+
 ### Changed
 
 - **Breaking:** Der Endpunkt `POST /api/v1/sanitize/image` (Base64-JSON) ist entfernt. Bilder und PDFs gehen jetzt an den einen Endpunkt `POST /api/v1/sanitize/documents` (Multipart-Upload, `file`, `output=images|text|pdf`); ein Bild ist ein Dokument mit einer Seite. Die Antwort ist seitenweise (`pages[]` mit `sanitized_image_base64`, `sanitized_text`, `source`, …) plus ein gemeinsames `mapping`; die OCR-Details (`ocr_engine`, `ocr_confidence`, `entities`) entfallen. Die Einstellung „Verifikation“ gilt weiter.
@@ -408,7 +410,8 @@ section as the GitHub Release notes.
 - Keine sicherheitsrelevanten Änderungen in diesem Release. (Der Fail-Closed-
   Grundsatz von `/api/v1/entityguard/sanitize` ist unverändert.)
 
-[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.0...v1.2.1
