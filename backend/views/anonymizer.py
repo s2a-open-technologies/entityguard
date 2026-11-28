@@ -21,13 +21,19 @@ import threading
 import time
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+import base64
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 
 from backend.components import CustomAnalyzer
-from backend.components.image_sanitizer import (
-    ImageSanitizerError,
-    sanitize_image_base64,
+from backend.components.document_sanitizer import DocumentSanitizerError, sanitize_document_bytes
+from backend.config import (
+    DOCUMENT_DPI,
+    DOCUMENT_MAX_BYTES,
+    DOCUMENT_MAX_PAGES,
+    DOCUMENT_MIN_TEXT_WORDS,
 )
 from backend.database import SessionLocal
 from backend.ocr_settings import get_ocr_settings
@@ -96,37 +102,30 @@ class SanitizeResponse(BaseModel):
     mapping: dict[str, str]
 
 
-class ImageSanitizeRequest(BaseModel):
-    """Request model for image sanitization.
-
-    ``image_base64`` accepts raw base64 or a complete data URI
-    (``data:image/png;base64,...``). ``reuse_placeholders`` defaults to true
-    because screenshots often repeat the same value.
-    """
-    image_base64: str
-    mime_type: Optional[str] = None
-    reuse_placeholders: bool = True
-
-
-class ImageSanitizeResponse(BaseModel):
-    """Response model for image sanitization.
-
-    ``sanitized_image_base64`` is a PNG without metadata. ``redactions`` and
-    ``entities`` are only for the admin preview; API clients can ignore them.
-    """
-    sanitized_image_base64: str
+class DocumentPageResponse(BaseModel):
+    """One masked page of a document. ``source`` tells where its text came from."""
+    page: int
+    source: str  # "text-layer" | "ocr" | "no-text"
+    width: int
+    height: int
     sanitized_text: str
-    ocr_text: str
-    mapping: dict[str, str]
-    ocr_engine: str
-    ocr_device: str
-    ocr_confidence: float
-    latency_ms: float
-    image_width: int
-    image_height: int
-    redactions: list[dict]
-    entities: list[dict]
+    redactions: int
+    sanitized_image_base64: Optional[str] = None
     warnings: list[str]
+
+
+class DocumentSanitizeResponse(BaseModel):
+    """Response for ``POST /sanitize/documents`` with ``output=images`` or ``text``.
+
+    ``mapping`` is document-wide: with ``reuse_placeholders`` the same value
+    has the same placeholder on every page.
+    """
+    pages: list[DocumentPageResponse]
+    mapping: dict[str, str]
+    page_count: int
+    text_layer_pages: int
+    ocr_pages: int
+    latency_ms: float
 
 
 class ReloadResponse(BaseModel):
@@ -143,73 +142,98 @@ class ReloadResponse(BaseModel):
     message: str
 
 
-@entityguard_router.post("/sanitize/image", response_model=ImageSanitizeResponse)
-def sanitize_image(request: ImageSanitizeRequest, api_key=Depends(require_api_key)):
+@entityguard_router.post("/sanitize/documents", response_model=DocumentSanitizeResponse)
+def sanitize_documents(
+    file: UploadFile = File(..., description="PDF oder Bild (PNG, JPEG, WebP), multipart/form-data"),
+    output: str = Form("images", description="images | text | pdf"),
+    reuse_placeholders: bool = Form(True),
+    api_key=Depends(require_api_key),
+):
     """
-    OCR an image, mask recognized text entities and return a redacted PNG.
+    Mask a document (PDF or image): text layer where there is one, OCR where not.
 
-    The image is processed in memory only. The response contains the redacted
-    image as base64 PNG plus the OCR text and its placeholder mapping. The raw
-    image is never returned on failure (fail-closed).
+    Multipart upload. An image is treated as a one-page document. Per PDF page the
+    server decides itself whether the PDF's text layer is usable (pages with large embedded images are read with OCR so no
+    text hidden in an image is missed). ``output``:
 
-    Like ``/sanitize`` this is a plain ``def`` so the CPU-bound OCR and NLP
-    work runs in the threadpool instead of blocking the event loop.
+    * ``images`` (default) - JSON with a masked PNG per page plus the text and
+      one document-wide mapping;
+    * ``text`` - the same without images (fastest);
+    * ``pdf`` - the masked pages as a PDF file (``application/pdf``, pages are
+      images, no text layer, no metadata).
+
+    Processing is in memory only. Any error aborts the whole request, a
+    partially masked document is never returned (fail-closed). Plain ``def``
+    on purpose (threadpool): the work is CPU/GPU bound.
     """
+    if output not in ("images", "text", "pdf"):
+        raise HTTPException(status_code=422, detail="output muss images, text oder pdf sein")
     start = time.perf_counter()
+    prefix = (api_key or {}).get("key_prefix")
+    data = file.file.read(DOCUMENT_MAX_BYTES + 1)
+    if len(data) > DOCUMENT_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Datei ist zu groß")
+
     db = SessionLocal()
     try:
         settings = get_ocr_settings(db)
     finally:
         db.close()
 
-    if not settings.enabled:
-        raise HTTPException(status_code=404, detail="Bildverarbeitung ist deaktiviert")
-
     try:
-        result = sanitize_image_base64(
-            request.image_base64,
+        result = sanitize_document_bytes(
+            data,
             _get_or_create_analyzer(),
             settings,
-            reuse_placeholders=request.reuse_placeholders,
+            reuse_placeholders,
+            max_bytes=DOCUMENT_MAX_BYTES,
+            max_pages=DOCUMENT_MAX_PAGES,
+            dpi=DOCUMENT_DPI,
+            min_text_words=DOCUMENT_MIN_TEXT_WORDS,
+            want_images=(output == "images"),
+            want_pdf=(output == "pdf"),
         )
-        latency_ms = (time.perf_counter() - start) * 1000
-        record_trace(
-            "api-image",
-            result.ocr_text,
-            result.mapping,
-            latency_ms,
-            True,
-            api_key_prefix=(api_key or {}).get("key_prefix"),
-        )
-        return ImageSanitizeResponse(
-            sanitized_image_base64=result.sanitized_image_base64,
-            sanitized_text=result.sanitized_text,
-            ocr_text=result.ocr_text,
+        record_trace("api-document", result.input_text, result.mapping,
+                     (time.perf_counter() - start) * 1000, True, api_key_prefix=prefix)
+        if output == "pdf":
+            return Response(
+                content=result.pdf_bytes,
+                media_type="application/pdf",
+                headers={
+                    "Content-Disposition": 'attachment; filename="sanitized.pdf"',
+                    "X-EntityGuard-Pages": str(result.page_count),
+                    "X-EntityGuard-Text-Layer-Pages": str(result.text_layer_pages),
+                    "X-EntityGuard-OCR-Pages": str(result.ocr_pages),
+                },
+            )
+        return DocumentSanitizeResponse(
+            pages=[
+                DocumentPageResponse(
+                    page=p.page, source=p.source, width=p.width, height=p.height,
+                    sanitized_text=p.sanitized_text, redactions=p.redactions,
+                    sanitized_image_base64=(
+                        base64.b64encode(p.image_png).decode("ascii") if p.image_png else None
+                    ),
+                    warnings=p.warnings,
+                )
+                for p in result.pages
+            ],
             mapping=result.mapping,
-            ocr_engine=result.ocr_engine,
-            ocr_device=result.ocr_device,
-            ocr_confidence=result.ocr_confidence,
-            latency_ms=latency_ms,
-            image_width=result.image_width,
-            image_height=result.image_height,
-            redactions=result.redactions,
-            entities=result.entities,
-            warnings=result.warnings,
+            page_count=result.page_count,
+            text_layer_pages=result.text_layer_pages,
+            ocr_pages=result.ocr_pages,
+            latency_ms=result.latency_ms,
         )
-    except ImageSanitizerError as e:
-        logger.error("Image sanitization failed: %s", e)
-        record_trace(
-            "api-image", "", {}, (time.perf_counter() - start) * 1000, False,
-            api_key_prefix=(api_key or {}).get("key_prefix"),
-        )
+    except DocumentSanitizerError as e:
+        logger.error("Document sanitization failed: %s", e)
+        record_trace("api-document", "", {}, (time.perf_counter() - start) * 1000, False, api_key_prefix=prefix)
         raise HTTPException(status_code=e.status_code, detail=e.public_message)
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error("Error in image sanitization: %s", e)
-        record_trace(
-            "api-image", "", {}, (time.perf_counter() - start) * 1000, False,
-            api_key_prefix=(api_key or {}).get("key_prefix"),
-        )
-        raise HTTPException(status_code=500, detail="Security abort: Image sanitization failed")
+        logger.error("Error in document sanitization: %s", e)
+        record_trace("api-document", "", {}, (time.perf_counter() - start) * 1000, False, api_key_prefix=prefix)
+        raise HTTPException(status_code=500, detail="Security abort: Document sanitization failed")
 
 
 @entityguard_router.post("/reload", response_model=ReloadResponse)

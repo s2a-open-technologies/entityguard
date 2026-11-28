@@ -1,9 +1,8 @@
 """
-Image sanitizer tests with a fake analyzer/OCR (no Tesseract needed).
+Image input through the document pipeline, with a fake analyzer/OCR (no Tesseract needed).
 Copyright (C) 2026  Christopher Abanilla
 """
 
-import base64
 import io
 
 import pytest
@@ -13,7 +12,8 @@ pytest.importorskip("presidio_analyzer")
 
 from PIL import Image  # noqa: E402
 
-from backend.components import image_sanitizer  # noqa: E402
+from backend.components import document_sanitizer  # noqa: E402
+from backend.components.document_sanitizer import DocumentSanitizerError, sanitize_document_bytes  # noqa: E402
 from backend.components.ocr import OcrLine, OcrResult, OcrToken  # noqa: E402
 from backend.ocr_settings import OcrSettings  # noqa: E402
 
@@ -98,62 +98,62 @@ def fake_multiline_ocr():
     )
 
 
+LIMITS = dict(max_bytes=1024 * 1024, max_pages=5, dpi=150, min_text_words=8)
+
+
+def run(png, analyzer, settings, **kwargs):
+    """One masked image as a one-page document (with boxes for inspection)."""
+    result = sanitize_document_bytes(png, analyzer, settings, True, want_preview=True, **LIMITS, **kwargs)
+    return result, result.pages[0]
+
+
+def patch_ocr(monkeypatch, fn):
+    monkeypatch.setattr(document_sanitizer, "run_ocr", fn)
+
+
 def test_wrapped_entity_is_analyzed_as_joined_text(monkeypatch):
-    monkeypatch.setattr(
-        image_sanitizer, "run_ocr",
-        lambda image, settings: fake_multiline_ocr(),
-    )
+    patch_ocr(monkeypatch, lambda image, settings: fake_multiline_ocr())
     analyzer = FakeAnalyzer([FakeResult(0, len("Max Mustermann"))])
 
-    result = image_sanitizer.sanitize_image_bytes(
-        png_bytes(), analyzer, make_settings(redaction="line")
-    )
+    _, page = run(png_bytes(), analyzer, make_settings(redaction="line"))
 
     assert analyzer.calls == ["Max Mustermann"]
-    assert result.sanitized_text == "[NAME_1]"
-    assert len(result.redactions) == 2
+    assert page.sanitized_text == "[NAME_1]"
+    assert len(page.redaction_boxes) == 2
 
 
 def test_line_redaction_draws_black_box_and_returns_mapping(monkeypatch):
-    monkeypatch.setattr(image_sanitizer, "run_ocr", lambda image, settings: fake_ocr())
+    patch_ocr(monkeypatch, lambda image, settings: fake_ocr())
     analyzer = FakeAnalyzer([FakeResult(0, len("Max Mustermann"))])
 
-    result = image_sanitizer.sanitize_image_bytes(
-        png_bytes(), analyzer, make_settings(redaction="line")
-    )
+    result, page = run(png_bytes(), analyzer, make_settings(redaction="line"))
 
-    assert result.sanitized_text == "[NAME_1]"
+    assert page.sanitized_text == "[NAME_1]" and page.source == "ocr"
     assert result.mapping == {"[NAME_1]": "Max Mustermann"}
-    assert result.redactions and result.entities
-    assert result.redactions[0]["box"] == [8, 8, 212, 42]
+    assert page.redaction_boxes[0]["box"] == [8, 8, 212, 42]
 
-    redacted = Image.open(io.BytesIO(base64.b64decode(result.sanitized_image_base64)))
+    redacted = Image.open(io.BytesIO(page.image_png))
     assert redacted.getpixel((10, 10)) == (0, 0, 0)
     assert redacted.getpixel((5, 5)) == (255, 255, 255)
 
 
 def test_entity_mode_redacts_only_the_recognized_token(monkeypatch):
-    monkeypatch.setattr(image_sanitizer, "run_ocr", lambda image, settings: fake_ocr())
+    patch_ocr(monkeypatch, lambda image, settings: fake_ocr())
     analyzer = FakeAnalyzer([FakeResult(0, 3)])
 
-    result = image_sanitizer.sanitize_image_bytes(
-        png_bytes(), analyzer, make_settings(redaction="entity")
-    )
+    _, page = run(png_bytes(), analyzer, make_settings(redaction="entity"))
 
-    assert result.sanitized_text == "[NAME_1] Mustermann"
-    assert result.redactions[0]["box"] == [8, 8, 212, 42]
+    assert page.sanitized_text == "[NAME_1] Mustermann"
+    assert page.redaction_boxes[0]["box"] == [8, 8, 212, 42]
 
 
 def test_all_text_redacts_every_ocr_line(monkeypatch):
-    monkeypatch.setattr(image_sanitizer, "run_ocr", lambda image, settings: fake_ocr())
-    analyzer = FakeAnalyzer([])
+    patch_ocr(monkeypatch, lambda image, settings: fake_ocr())
 
-    result = image_sanitizer.sanitize_image_bytes(
-        png_bytes(), analyzer, make_settings(redaction="all_text")
-    )
+    _, page = run(png_bytes(), FakeAnalyzer([]), make_settings(redaction="all_text"))
 
-    assert result.sanitized_text == "Max Mustermann"
-    assert result.redactions[0]["entity_types"] == ["TEXT"]
+    assert page.sanitized_text == "Max Mustermann"
+    assert page.redaction_boxes[0]["entity_types"] == ["TEXT"]
 
 
 def test_low_confidence_line_is_conservatively_redacted(monkeypatch):
@@ -166,57 +166,49 @@ def test_low_confidence_line_is_conservatively_redacted(monkeypatch):
         )
         for t in low.lines[0].tokens
     ]
-    monkeypatch.setattr(image_sanitizer, "run_ocr", lambda image, settings: low)
-    analyzer = FakeAnalyzer([])
+    patch_ocr(monkeypatch, lambda image, settings: low)
 
-    result = image_sanitizer.sanitize_image_bytes(
-        png_bytes(), analyzer, make_settings(min_confidence=0.5)
-    )
+    _, page = run(png_bytes(), FakeAnalyzer([]), make_settings(min_confidence=0.5))
 
-    assert result.redactions[0]["entity_types"] == ["UNSICHER"]
-    assert result.warnings
+    assert page.redaction_boxes[0]["entity_types"] == ["UNSICHER"]
 
 
 def test_no_text_returns_an_unmodified_image(monkeypatch):
-    monkeypatch.setattr(
-        image_sanitizer, "run_ocr",
-        lambda image, settings: OcrResult("", [], "tesseract", "cpu", 0.0, 1.0, []),
-    )
-    analyzer = FakeAnalyzer([])
+    patch_ocr(monkeypatch, lambda image, settings: OcrResult("", [], "tesseract", "cpu", 0.0, 1.0, []))
 
-    result = image_sanitizer.sanitize_image_bytes(png_bytes(), analyzer, make_settings())
+    result, page = run(png_bytes(), FakeAnalyzer([]), make_settings())
 
-    assert result.ocr_text == ""
-    assert result.sanitized_text == ""
-    assert result.redactions == []
-    assert result.mapping == {}
+    assert page.source == "no-text" and page.sanitized_text == "" and page.redactions == 0
+    assert result.mapping == {} and page.warnings
 
 
 def test_verification_failure_is_fail_closed(monkeypatch):
-    monkeypatch.setattr(image_sanitizer, "run_ocr", lambda image, settings: fake_ocr())
+    patch_ocr(monkeypatch, lambda image, settings: fake_ocr())
     analyzer = FakeAnalyzer([FakeResult(0, len("Max Mustermann"))])
 
-    with pytest.raises(image_sanitizer.ImageSanitizerError):
-        image_sanitizer.sanitize_image_bytes(
-            png_bytes(), analyzer, make_settings(verify=True)
-        )
+    with pytest.raises(DocumentSanitizerError) as exc:
+        run(png_bytes(), analyzer, make_settings(verify=True))
+    assert exc.value.status_code == 500
 
 
-def test_base64_data_uri_is_accepted(monkeypatch):
-    monkeypatch.setattr(image_sanitizer, "run_ocr", lambda image, settings: fake_ocr())
-    analyzer = FakeAnalyzer([FakeResult(0, len("Max Mustermann"))])
-    data_uri = "data:image/png;base64," + base64.b64encode(png_bytes()).decode("ascii")
+def test_invalid_and_oversized_images_are_rejected():
+    with pytest.raises(DocumentSanitizerError) as exc:
+        run(b"not an image", FakeAnalyzer([]), make_settings())
+    assert exc.value.status_code == 415
 
-    result = image_sanitizer.sanitize_image_base64(data_uri, analyzer, make_settings())
+    with pytest.raises(DocumentSanitizerError) as exc:
+        run(png_bytes(300, 300), FakeAnalyzer([]), make_settings(max_pixels=1000))
+    assert exc.value.status_code == 413
 
-    assert result.mapping == {"[NAME_1]": "Max Mustermann"}
 
+def test_image_as_pdf_output_keeps_the_page_size(monkeypatch):
+    import pymupdf
 
-def test_invalid_base64_and_oversized_pixels_are_rejected():
-    with pytest.raises(image_sanitizer.ImageSanitizerError):
-        image_sanitizer.decode_image_bytes(b"not an image", make_settings())
-
-    with pytest.raises(image_sanitizer.ImageSanitizerError):
-        image_sanitizer.decode_image_bytes(
-            png_bytes(300, 300), make_settings(max_pixels=1000)
-        )
+    patch_ocr(monkeypatch, lambda image, settings: fake_ocr())
+    result = sanitize_document_bytes(
+        png_bytes(300, 150), FakeAnalyzer([FakeResult(0, 3)]), make_settings(), True,
+        want_pdf=True, want_images=False, **LIMITS,
+    )
+    out = pymupdf.open(stream=result.pdf_bytes, filetype="pdf")
+    assert out.page_count == 1
+    assert abs(out[0].rect.width - 300 * 72 / 150) < 0.5

@@ -1,5 +1,7 @@
 """
-Image text redaction: OCR, entity detection and black-box overlays.
+Image helpers for document masking: validation, span-to-box mapping and black boxes.
+
+The pipeline itself lives in ``document_sanitizer`` (PDF and images).
 Copyright (C) 2026  Christopher Abanilla
 
 This program is free software: you can redistribute it and/or modify
@@ -16,26 +18,14 @@ You should have received a copy of the GNU Affero General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 """
 
-import base64
 import io
 import logging
-import time
-from dataclasses import dataclass
 from typing import Iterable
 
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 from backend.components.cstm_analyzer import CustomAnalyzer
-from backend.components.ocr import (
-    OcrError,
-    OcrLine,
-    OcrResult,
-    OcrTimeoutError,
-    OcrToken,
-    OcrUnavailableError,
-    run_ocr,
-)
-from backend.components.placeholders import apply_matches
+from backend.components.ocr import OcrLine, OcrResult, OcrToken
 from backend.ocr_settings import OcrSettings
 
 logger = logging.getLogger("uvicorn.error")
@@ -50,44 +40,6 @@ class ImageSanitizerError(RuntimeError):
         super().__init__(message)
         self.public_message = message
         self.status_code = status_code
-
-
-@dataclass
-class ImageSanitizeResult:
-    """Result of one image sanitization request."""
-
-    sanitized_image_base64: str
-    sanitized_text: str
-    ocr_text: str
-    mapping: dict[str, str]
-    ocr_engine: str
-    ocr_device: str
-    ocr_confidence: float
-    latency_ms: float
-    image_width: int
-    image_height: int
-    redactions: list[dict]
-    entities: list[dict]
-    warnings: list[str]
-
-
-def _decode_base64(value: str, max_bytes: int) -> bytes:
-    raw = value.strip()
-    if raw.startswith("data:"):
-        try:
-            _, raw = raw.split(",", 1)
-        except ValueError as exc:
-            raise ImageSanitizerError("Ungültige Data-URI", 400) from exc
-    raw = "".join(raw.split())
-    if len(raw) > (max_bytes * 4 // 3) + 1024:
-        raise ImageSanitizerError("Bild ist zu groß", 413)
-    try:
-        data = base64.b64decode(raw, validate=True)
-    except Exception as exc:
-        raise ImageSanitizerError("Bild ist kein gültiges Base64", 400) from exc
-    if len(data) > max_bytes:
-        raise ImageSanitizerError("Bild ist zu groß", 413)
-    return data
 
 
 def decode_image_bytes(data: bytes, settings: OcrSettings) -> Image.Image:
@@ -238,12 +190,6 @@ def _draw_redactions(image: Image.Image, redactions: list[dict]) -> None:
         draw.rectangle(redaction["box"], fill="black")
 
 
-def _encode_png_base64(image: Image.Image) -> str:
-    buffer = io.BytesIO()
-    image.save(buffer, format="PNG", optimize=True)
-    return base64.b64encode(buffer.getvalue()).decode("ascii")
-
-
 def _analysis_text(text: str) -> str:
     """Join OCR lines for NER while keeping character offsets unchanged.
 
@@ -261,105 +207,3 @@ def _analyze(analyzer: CustomAnalyzer, text: str):
         return analyze_text(text)
     results = analyzer.analyzer.analyze(text=text, language=analyzer.language)
     return results, {}
-
-
-def sanitize_image_bytes(
-    data: bytes,
-    analyzer: CustomAnalyzer,
-    settings: OcrSettings,
-    reuse_placeholders: bool = True,
-) -> ImageSanitizeResult:
-    """OCR an image, mask recognized entities and return a black-boxed PNG."""
-    started = time.perf_counter()
-    image = decode_image_bytes(data, settings)
-    try:
-        ocr = run_ocr(image, settings)
-    except OcrTimeoutError as exc:
-        raise ImageSanitizerError(str(exc), 504) from exc
-    except OcrUnavailableError as exc:
-        raise ImageSanitizerError(str(exc), 503) from exc
-    except OcrError as exc:
-        raise ImageSanitizerError(f"OCR fehlgeschlagen: {exc}", 500) from exc
-    warnings = list(ocr.warnings)
-
-    if not ocr.text.strip():
-        redacted = image.copy()
-        return ImageSanitizeResult(
-            sanitized_image_base64=_encode_png_base64(redacted),
-            sanitized_text="",
-            ocr_text="",
-            mapping={},
-            ocr_engine=ocr.engine,
-            ocr_device=ocr.device,
-            ocr_confidence=ocr.confidence,
-            latency_ms=(time.perf_counter() - started) * 1000,
-            image_width=image.width,
-            image_height=image.height,
-            redactions=[],
-            entities=[],
-            warnings=warnings,
-        )
-
-    results, placeholders = _analyze(analyzer, _analysis_text(ocr.text))
-    sanitized_text, mapping = apply_matches(ocr.text, results, placeholders, reuse_placeholders)
-    redactions, entities = _redactions_for_results(
-        results, ocr, settings.redaction, image.width, image.height, settings.min_confidence
-    )
-    low_confidence = [
-        line for line in ocr.lines if line.confidence < settings.min_confidence
-    ]
-    if low_confidence:
-        warnings.append(
-            f"{len(low_confidence)} OCR-Zeile(n) unter der Mindest-Konfidenz wurden geschwärzt."
-        )
-
-    redacted = image.copy()
-    _draw_redactions(redacted, redactions)
-
-    if settings.verify:
-        try:
-            verification = run_ocr(redacted, settings)
-            if verification.text.strip():
-                verify_results, _ = _analyze(analyzer, _analysis_text(verification.text))
-                if verify_results:
-                    raise ImageSanitizerError(
-                        "OCR-Verifikation fehlgeschlagen: nach der Redaktion wurden noch sensible Stellen erkannt",
-                        500,
-                    )
-        except ImageSanitizerError:
-            raise
-        except Exception as exc:
-            raise ImageSanitizerError(
-                f"OCR-Verifikation fehlgeschlagen: {exc}", 500
-            ) from exc
-
-    return ImageSanitizeResult(
-        sanitized_image_base64=_encode_png_base64(redacted),
-        sanitized_text=sanitized_text,
-        ocr_text=ocr.text,
-        mapping=mapping,
-        ocr_engine=ocr.engine,
-        ocr_device=ocr.device,
-        ocr_confidence=ocr.confidence,
-        latency_ms=(time.perf_counter() - started) * 1000,
-        image_width=image.width,
-        image_height=image.height,
-        redactions=redactions,
-        entities=entities,
-        warnings=warnings,
-    )
-
-
-def sanitize_image_base64(
-    value: str,
-    analyzer: CustomAnalyzer,
-    settings: OcrSettings,
-    reuse_placeholders: bool = True,
-) -> ImageSanitizeResult:
-    """Decode a base64/data-URI image and sanitize it."""
-    return sanitize_image_bytes(
-        _decode_base64(value, settings.max_bytes),
-        analyzer,
-        settings,
-        reuse_placeholders,
-    )

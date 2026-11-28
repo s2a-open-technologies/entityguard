@@ -9,8 +9,9 @@ Verlauf, neue Frage) in einem Aufruf und behandelt zusaetzlich Bilder.
 - Text: alle Textteile werden mit Trennmarken zu einem Aufruf verbunden, damit
   EntityGuard im ganzen Gespraech eindeutige Platzhalter vergibt.
 - Bilder: `image_mode="block"` bricht die Anfrage fail-closed ab.
-  `image_mode="redact"` schickt das Bild an `/api/v1/sanitize/image`, ersetzt
-  es durch das redigierte PNG und laesst OCR-Fehler die Anfrage stoppen.
+  `image_mode="redact"` schickt das Bild als Multipart-Upload an
+  `/api/v1/sanitize/documents`, ersetzt es durch das geschwaerzte PNG und
+  laesst OCR-Fehler die Anfrage stoppen.
 - Antwort: `outlet()` setzt Platzhalter anhand des gemeinsamen `mapping`
   zurueck. Das LLM sieht die Originalwerte nie.
 
@@ -18,6 +19,7 @@ Ohne erreichbaren Dienst, ohne gueltigen API-Key oder bei einem Fehler wird
 die Anfrage gestoppt (Fail-Closed).
 """
 
+import base64
 import logging
 import re
 from typing import Optional
@@ -115,7 +117,7 @@ def _sanitize_images(
     timeout: float,
     mode: str,
 ) -> None:
-    """Ersetzt Bildteile durch das redigierte PNG oder blockiert die Anfrage."""
+    """Ersetzt Bildteile durch das geschwaerzte PNG oder blockiert die Anfrage."""
     slots = _image_slots(messages)
     if not slots:
         return
@@ -133,18 +135,20 @@ def _sanitize_images(
             )
         try:
             header, data = url.split(",", 1)
-        except ValueError as exc:
+            raw = base64.b64decode("".join(data.split()), validate=True)
+        except Exception as exc:
             raise ValueError("ungueltige Bild-Data-URI") from exc
-        mime = header[5:].split(";", 1)[0] if header.startswith("data:") else ""
-        payload = {
-            "image_base64": data,
-            "mime_type": mime,
-            "reuse_placeholders": True,
-        }
-        response = requests.post(api_url, json=payload, headers=headers, timeout=timeout)
+        mime = header[5:].split(";", 1)[0] or "application/octet-stream"
+        response = requests.post(
+            api_url,
+            files={"file": ("bild", raw, mime)},
+            data={"output": "images", "reuse_placeholders": "true"},
+            headers=headers,
+            timeout=timeout,
+        )
         response.raise_for_status()
-        result = response.json()
-        redacted = result.get("sanitized_image_base64")
+        pages = response.json().get("pages")
+        redacted = pages[0].get("sanitized_image_base64") if isinstance(pages, list) and pages else None
         if not isinstance(redacted, str) or not redacted:
             raise ValueError("ungueltige Bild-Antwort des Dienstes")
         _set_image_url(part, f"data:image/png;base64,{redacted}")
@@ -155,7 +159,7 @@ def mask_messages(
     api_url: str,
     api_key: str = "",
     timeout: float = 5.0,
-    image_api_url: str = "",
+    documents_api_url: str = "",
     image_mode: str = "block",
     image_timeout: float = 30.0,
 ):
@@ -185,13 +189,13 @@ def mask_messages(
         mapping = data.get("mapping") or {}
         mapping = mapping if isinstance(mapping, dict) else {}
 
-    if not image_api_url:
-        image_api_url = (
-            api_url[: -len("/sanitize")] + "/sanitize/image"
+    if not documents_api_url:
+        documents_api_url = (
+            api_url[: -len("/sanitize")] + "/sanitize/documents"
             if api_url.endswith("/sanitize")
             else api_url
         )
-    _sanitize_images(messages, image_api_url, api_key, image_timeout, image_mode)
+    _sanitize_images(messages, documents_api_url, api_key, image_timeout, image_mode)
     return mapping
 
 
@@ -208,9 +212,9 @@ class Filter:
             default="http://localhost:9500/api/v1/sanitize",
             description="Sanitizer-Endpunkt",
         )
-        image_api_url: str = Field(
-            default="http://localhost:9500/api/v1/sanitize/image",
-            description="Bild-Redaktions-Endpunkt",
+        documents_api_url: str = Field(
+            default="http://localhost:9500/api/v1/sanitize/documents",
+            description="Dokument-Endpunkt (fuer Bilder im Chat)",
         )
         api_key: str = Field(
             default="",
@@ -251,7 +255,7 @@ class Filter:
                 self.valves.api_url,
                 self.valves.api_key,
                 self.valves.timeout,
-                self.valves.image_api_url,
+                self.valves.documents_api_url,
                 self.valves.image_mode,
                 self.valves.image_timeout,
             )

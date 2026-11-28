@@ -1,7 +1,7 @@
 # OpenWebUI-Filter (Text + Bilder)
 
 Fertiger Filter für OpenWebUI. Er maskiert den ganzen Chat-Kontext in einem
-Aufruf und behandelt zusätzlich Bilder über `/api/v1/sanitize/image`.
+Aufruf und behandelt zusätzlich Bilder über `/api/v1/sanitize/documents`.
 
 ## Installation
 
@@ -13,7 +13,7 @@ Aufruf und behandelt zusätzlich Bilder über `/api/v1/sanitize/image`.
 | Valve | Beschreibung | Beispiel |
 |-------|--------------|----------|
 | `api_url` | Text-Endpunkt | `http://entityguard:9500/api/v1/sanitize` |
-| `image_api_url` | Bild-Endpunkt | `http://entityguard:9500/api/v1/sanitize/image` |
+| `documents_api_url` | Dokument-Endpunkt (für Bilder, Multipart-Upload) | `http://entityguard:9500/api/v1/sanitize/documents` |
 | `api_key` | API-Key aus EntityGuard | `eg_…` |
 | `image_mode` | `block` (fail-closed) oder `redact` | `redact` für Bild-Chats |
 | `timeout` | Text-Timeout in Sekunden | `5` |
