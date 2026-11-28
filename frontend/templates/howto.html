@@ -1,162 +1,150 @@
 {% extends "base.html" %}
 
-{% block title %}Anleitung{% endblock %}
+{% block title %}API &amp; Handbuch{% endblock %}
 
 {% block content %}
+{% set base = (request.base_url | string).rstrip('/') %}
+{% set repo = 'https://github.com/s2a-open-technologies/entityguard/blob/master' %}
 <div class="page-header">
-    <h1>Anleitung</h1>
+    <h1>API &amp; Handbuch</h1>
 </div>
 
 <div class="section">
-    <h2>Was ist EntityGuard?</h2>
+    <h2>Handbücher und Referenz</h2>
     <p class="help-text">
-        EntityGuard ist eine Datenschutz-Schutzschicht für LLM-gestützte Anwendungen. Bevor Texte an ein Sprachmodell
-        gesendet werden, erkennt und anonymisiert EntityGuard sensible Daten (z. B. Patienten-IDs, Namen, Diagnosen)
-        auf Basis von Microsoft Presidio und einem deutschen spaCy-Sprachmodell, um DSGVO- und HIPAA-Vorgaben
-        einzuhalten. Über dieses Admin-Interface konfigurieren Sie, welche Datentypen erkannt und wie sie ersetzt
-        werden.
-    </p>
-</div>
-
-<div class="section">
-    <h2>Bilder anonymisieren</h2>
-    <p class="help-text">
-        Unter <a href="/admin/sanitize">Anonymisieren</a> gibt es neben dem Text-Modus einen
-        <strong>Bild-Modus</strong>. Ein Bild (PNG, JPEG, WebP) wird per OCR gelesen; der erkannte Text
-        durchläuft dieselbe Entitätserkennung wie normaler Text. Links sehen Sie das Original mit roten
-        Markierungen, rechts das redigierte Bild mit schwarzen Boxen. Darunter stehen der maskierte OCR-Text,
-        Engine, Gerät, Konfidenz und die Anzahl der Masken.
-    </p>
-    <p class="help-text">
-        Die Standard-Schwärzung <code>line</code> überdeckt die komplette OCR-Zeile eines Treffers. Unter
-        <a href="/admin/ocr">Bild-OCR</a> lassen sich Engine (Tesseract/RapidOCR), Gerät (CPU/CUDA),
-        Sprache, Schwärzungsmodus, Konfidenz, Limits und die optionale Verifikation einstellen. Für
-        Headless-Container überschreiben <code>ENTITYGUARD_OCR_*</code>-Umgebungsvariablen diese Werte.
-    </p>
-    <p class="help-text mb-0">
-        Wichtig: OCR erfasst nur gedruckten Text. Handschrift, Gesichter, Logos und Diagramme werden nicht
-        erkannt; für strenge Vorgaben ist das Blockieren von Bildern im OpenWebUI-Filter
-        (<code>image_mode=block</code>) die sicherere Wahl.
-    </p>
-</div>
-
-<div class="section">
-    <h2>Erkennungsquellen</h2>
-    <p class="help-text">
-        Eine Entität kann aus drei Quellen Treffer bekommen. Die Liste <a href="/admin/entities">Entitäten</a> zeigt pro
-        Entität, was sie tatsächlich erkennt — die Detailseite ebenso:
+        Die ausführliche Anleitung steht in den Handbüchern. Diese Seite zeigt nur, wie Sie EntityGuard schnell per API nutzen.
     </p>
     <div class="detail-grid">
         <div class="detail-card">
-            <h3>Muster</h3>
-            <p class="help-text mb-0">
-                Von Ihnen gepflegte Regexe bzw. Stichwort-Listen (siehe unten). Erscheint als Chip „Muster“.
-            </p>
+            <h3>Benutzerhandbuch</h3>
+            <p class="help-text mb-0">Texte und Bilder anonymisieren, Platzhalter verstehen.<br>
+                <a href="{{ repo }}/docs/handbuch/benutzer/handbuch.md" target="_blank" rel="noopener">Lesen</a></p>
         </div>
         <div class="detail-card">
-            <h3>Standard-Engines</h3>
-            <p class="help-text mb-0">
-                Eingebaute Erkennung: <code>spaCy</code> für Personen, Orte und Organisationen sowie Presidio für
-                E-Mail und Telefon. Erscheint als Chip „spaCy“ bzw. „Presidio …“.
-            </p>
+            <h3>Administrationshandbuch</h3>
+            <p class="help-text mb-0">Installation, Entitäten, Modelle, OCR, Benutzer, Betrieb.<br>
+                <a href="{{ repo }}/docs/handbuch/administration/handbuch.md" target="_blank" rel="noopener">Lesen</a></p>
         </div>
         <div class="detail-card">
-            <h3>Modelle</h3>
-            <p class="help-text mb-0">
-                Optional zugeschaltete KI-Modelle (siehe <a href="/admin/modelle">Modelle</a>). Erscheint nur als
-                Chip „Modell: …“, wenn das Modell gerade <em>aktiv</em> ist.
-            </p>
-        </div>
-    </div>
-    <p class="help-text mt-3">
-        Hat eine Entität keine dieser Quellen, wird sie als <span class="badge badge-warning">⚠ nicht erkannt</span>
-        markiert — ihre Treffer würden dann nie maskiert.
-    </p>
-</div>
-
-<div class="section">
-    <h2>Grundbegriffe</h2>
-    <div class="detail-grid">
-        <div class="detail-card">
-            <h3>Entität</h3>
-            <p class="help-text mb-0">
-                Die zentrale Einheit: der Datentyp, der geschützt werden soll (z. B. <code>PATIENT_ID</code>). Jede
-                Entität hat einen Platzhalter (z. B. <code>[PATIENT_ID]</code>), der die erkannten Werte im
-                anonymisierten Text ersetzt.
-            </p>
+            <h3>API-Referenz</h3>
+            <p class="help-text mb-0">Alle Endpunkte, Felder, Fehlercodes.<br>
+                <a href="{{ repo }}/docs/api.md" target="_blank" rel="noopener">Lesen</a> ·
+                <a href="/docs" target="_blank" rel="noopener">Swagger UI</a></p>
         </div>
         <div class="detail-card">
-            <h3>Muster</h3>
-            <p class="help-text mb-0">
-                Erkennt konkrete Textstellen für eine Entität - entweder als <strong>Stichwörter</strong> (einfach
-                Begriffe eingeben, der Ausdruck wird automatisch gebaut) oder als <strong>Regex</strong> für
-                Fortgeschrittene. Jedes Muster hat einen Score (0.0–1.0).
-            </p>
-        </div>
-        <div class="detail-card">
-            <h3>Kontextwörter</h3>
-            <p class="help-text mb-0">
-                Begriffe, die in der Nähe eines Treffers die Erkennung wahrscheinlicher machen (z. B. "Patient",
-                "Fall", "Akte"). Sie verbessern die Trefferquote, ohne selbst als Muster zu dienen.
-            </p>
-        </div>
-        <div class="detail-card">
-            <h3>Modelle</h3>
-            <p class="help-text mb-0">
-                Optional zuschaltbare KI-Modelle (z. B. für Namen oder IBANs), die <em>parallel</em> zu den Mustern
-                laufen. Sie werden unter <a href="/admin/modelle">Modelle</a> einfach ein- oder ausgeschaltet.
-            </p>
+            <h3>Beispiele &amp; Notebook</h3>
+            <p class="help-text mb-0">Skripte und Jupyter Notebook, auch für mehrere PDFs.<br>
+                <a href="{{ repo }}/docs/beispiele/README.md" target="_blank" rel="noopener">Öffnen</a></p>
         </div>
     </div>
 </div>
 
 <div class="section">
-    <h2>Neue Erkennung einrichten</h2>
-    <p class="help-text">So legen Sie Schritt für Schritt eine neue Erkennung für einen sensiblen Datentyp an:</p>
-    <ol class="pl-5 grid gap-3 text-slate-800 list-decimal">
-        <li>
-            <strong>Entität anlegen</strong> unter
-            <a href="/admin/entities/create">Entitäten &rarr; Entität erstellen</a>. Vergeben Sie einen eindeutigen
-            Namen und einen Platzhalter für die anonymisierte Ausgabe.
-        </li>
-        <li>
-            <strong>Muster hinzufügen</strong> auf der Detailseite der Entität: entweder Stichwörter eingeben
-            (einfach) oder eine Regex (fortgeschritten) - mit Score. Für häufige Fälle gibt es unter dem Formular
-            <strong>Vorlagen</strong> (Telefon DE, IBAN, Datum, PLZ, E-Mail, Straße+PLZ Ort), die den Regex-Modus
-            mit einem fertigen Ausdruck füllen.
-        </li>
-        <li>
-            <strong>Kontextwörter ergänzen</strong> (optional), um die Trefferquote in echten Texten zu erhöhen.
-        </li>
-        <li>
-            <strong>Muster testen</strong> mit dem Muster-Tester auf der Detailseite, bevor Sie live gehen. Klicken
-            Sie dazu eine Musterzeile an, um sie direkt in den Tester zu übernehmen.
-        </li>
-        <li>
-            <strong>Entität aktivieren</strong> (Status "Aktiv"), damit sie bei der Textverarbeitung
-            berücksichtigt wird.
-        </li>
-        <li>
-            <strong>Erkennungsquellen prüfen</strong>: Steht in der Spalte „Erkennung“ ein
-            <span class="badge badge-warning">⚠ nicht erkannt</span>, fehlt ein Muster oder ein aktives Modell.
-        </li>
-    </ol>
+    <h2>1. API-Schlüssel</h2>
+    <p class="help-text">
+        Alle Endpunkte unter <code>/api/v1/*</code> brauchen einen Schlüssel. Erzeugen Sie ihn unter
+        <a href="/admin/api-keys">API-Schlüssel</a> (der Klartext wird nur einmal angezeigt) und senden Sie ihn als
+        <code>Authorization: Bearer eg_…</code> oder <code>X-API-Key: eg_…</code>. Ohne aktiven Schlüssel antwortet die API mit 401.
+    </p>
+    <pre class="code-block"><code>export ENTITYGUARD_URL={{ base }}
+export ENTITYGUARD_API_KEY=eg_...</code></pre>
 </div>
 
 <div class="section">
-    <h2>Tipps</h2>
-    <ul class="pl-5 grid gap-2 text-slate-800 list-disc">
-        <li>Der <strong>Score</strong> gibt an, wie sicher ein Treffer ist: 1.0 bedeutet höchste Konfidenz, niedrigere
-            Werte eignen sich für unscharfe oder mehrdeutige Muster.</li>
-        <li>Für einfache Begriffslisten (z. B. Krankenkassen) reicht der <strong>Stichwort-Modus</strong> - er baut
-            automatisch ein Muster mit Wortgrenzen.</li>
-        <li>Für Experten: Regexe folgen der Python-<code>re</code>-Syntax. Testen Sie neue Muster immer zuerst mit
-            dem Muster-Tester.</li>
-        <li>Die deutsche spaCy-Erkennung findet manche Namen nur isoliert; das Standard-Muster <code>anrede_name</code>
-            fängt „Herr/Frau/Patient + Name“ auch im Fließtext. Für noch mehr Robustheit ein Modell unter
-            <a href="/admin/modelle">Modelle</a> zuschalten.</li>
-        <li>Inaktive Entitäten bleiben erhalten, werden aber bei der Textverarbeitung ignoriert – nützlich zum
-            Vorbereiten oder vorübergehenden Deaktivieren.</li>
-    </ul>
+    <h2>2. Text anonymisieren</h2>
+    <p class="help-text"><code>POST /api/v1/sanitize</code> liefert den maskierten Text und das Mapping Platzhalter → Originalwert.</p>
+    <h3>curl</h3>
+    <pre class="code-block"><code>curl -X POST "$ENTITYGUARD_URL/api/v1/sanitize" \
+  -H "Authorization: Bearer $ENTITYGUARD_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Max Mustermann, max@example.de", "reuse_placeholders": true}'
+# {"sanitized_text":"[NAME_1], [EMAIL_1]","mapping":{"[NAME_1]":"Max Mustermann","[EMAIL_1]":"max@example.de"}}</code></pre>
+    <h3>Python</h3>
+    <pre class="code-block"><code>import os, requests
+
+URL = os.environ.get("ENTITYGUARD_URL", "{{ base }}")
+HEADERS = {"Authorization": f"Bearer {os.environ['ENTITYGUARD_API_KEY']}"}
+
+r = requests.post(f"{URL}/api/v1/sanitize", headers=HEADERS, timeout=120,
+                  json={"text": "Max Mustermann wohnt in Berlin."})
+r.raise_for_status()                      # 401 = Schlüssel, 500 = Fehler (Fail-Closed)
+data = r.json()
+print(data["sanitized_text"])             # [NAME_1] wohnt in [ADRESSE/ORT_1].
+
+# Antwort eines LLM wieder zurückübersetzen
+answer = "Hallo [NAME_1]!"
+for placeholder, original in data["mapping"].items():
+    answer = answer.replace(placeholder, original)</code></pre>
+    <h3>JavaScript</h3>
+    <pre class="code-block"><code>const res = await fetch(`${process.env.ENTITYGUARD_URL}/api/v1/sanitize`, {
+  method: "POST",
+  headers: { "Authorization": `Bearer ${process.env.ENTITYGUARD_API_KEY}`, "Content-Type": "application/json" },
+  body: JSON.stringify({ text: "Max Mustermann, max@example.de" }),
+});
+if (!res.ok) throw new Error(`EntityGuard ${res.status}`);   // nie das Original weiterreichen
+const { sanitized_text, mapping } = await res.json();</code></pre>
+</div>
+
+<div class="section">
+    <h2>3. Bild schwärzen (Beta)</h2>
+    <p class="help-text">
+        <code>POST /api/v1/sanitize/image</code> nimmt ein PNG, JPEG oder WebP als Base64 und liefert ein geschwärztes PNG
+        (<code>sanitized_image_base64</code>) plus OCR-Text und Mapping. Prüfen Sie das Ergebnis, bevor Sie es weitergeben.
+    </p>
+    <pre class="code-block"><code>import base64, os, requests
+
+URL = os.environ.get("ENTITYGUARD_URL", "{{ base }}")
+HEADERS = {"Authorization": f"Bearer {os.environ['ENTITYGUARD_API_KEY']}"}
+
+png = open("befund.png", "rb").read()
+r = requests.post(f"{URL}/api/v1/sanitize/image", headers=HEADERS, timeout=300,
+                  json={"image_base64": base64.b64encode(png).decode("ascii")})
+r.raise_for_status()                      # bei Fehlern gibt es nie das Originalbild zurück
+data = r.json()
+open("befund.geschwaerzt.png", "wb").write(base64.b64decode(data["sanitized_image_base64"]))
+print(data["mapping"])</code></pre>
+</div>
+
+<div class="section">
+    <h2>4. Mehrere PDFs</h2>
+    <p class="help-text">
+        Die API kennt keine PDFs: Jede Seite wird als Bild gerendert, einzeln an <code>/sanitize/image</code> geschickt und
+        die geschwärzten Seiten werden wieder zu einer PDF zusammengesetzt. Platzhalter beginnen pro Seite bei <code>_1</code>.
+        Das fertige Skript <a href="{{ repo }}/docs/beispiele/pdf_anonymisieren.py" target="_blank" rel="noopener"><code>pdf_anonymisieren.py</code></a>
+        und das <a href="{{ repo }}/docs/beispiele/entityguard_api.ipynb" target="_blank" rel="noopener">Notebook</a> erledigen das für ganze Ordner:
+    </p>
+    <pre class="code-block"><code>uv run docs/beispiele/pdf_anonymisieren.py akte1.pdf akte2.pdf --out ergebnis
+
+# Kern des Skripts (PyMuPDF):
+import pymupdf, base64
+doc, out = pymupdf.open("akte.pdf"), pymupdf.open()
+for page in doc:
+    png = page.get_pixmap(dpi=150).tobytes("png")
+    data = sanitize_image(png)            # POST wie oben
+    new = out.new_page(width=page.rect.width, height=page.rect.height)
+    new.insert_image(new.rect, stream=base64.b64decode(data["sanitized_image_base64"]))
+out.save("akte.anonymisiert.pdf")</code></pre>
+</div>
+
+<div class="section">
+    <h2>5. Weitere Endpunkte und Fehler</h2>
+    <pre class="code-block"><code># Konfiguration neu laden (nach Änderungen an Mustern)
+curl -X POST "$ENTITYGUARD_URL/api/v1/reload" -H "Authorization: Bearer $ENTITYGUARD_API_KEY"
+
+# Health-Check (ohne Schlüssel)
+curl "$ENTITYGUARD_URL/health"</code></pre>
+    <table>
+        <thead><tr><th>Code</th><th>Bedeutung</th></tr></thead>
+        <tbody>
+            <tr><td><code>400</code> / <code>413</code> / <code>415</code></td><td>Bild ungültig, zu groß oder Format nicht unterstützt</td></tr>
+            <tr><td><code>401</code></td><td>Schlüssel fehlt, ungültig oder inaktiv</td></tr>
+            <tr><td><code>404</code></td><td>Bildverarbeitung ist unter Bild-OCR ausgeschaltet</td></tr>
+            <tr><td><code>500</code></td><td>Verarbeitungsfehler, Fail-Closed: weder Text noch Original werden zurückgegeben</td></tr>
+        </tbody>
+    </table>
+    <p class="help-text mt-3 mb-0">
+        Für OpenWebUI gibt es einen fertigen Filter:
+        <a href="{{ repo }}/integrations/openwebui/README.md" target="_blank" rel="noopener">Installation und Einstellungen</a>.
+    </p>
 </div>
 {% endblock %}

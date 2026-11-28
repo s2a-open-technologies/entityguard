@@ -82,8 +82,10 @@
                         <canvas id="image-overlay"></canvas>
                     </div>
                 </div>
-                <div id="image-error" class="sanitize-hint sanitize-hint-error" style="display: none;"></div>
-                <p class="sanitize-hint">Rote Markierungen zeigen die Bereiche, die geschwärzt werden.</p>
+                <div class="image-panel-foot">
+                    <div id="image-error" class="sanitize-hint sanitize-hint-error" style="display: none;"></div>
+                    <p class="sanitize-hint">Rote Markierungen zeigen die Bereiche, die geschwärzt werden. Klick auf ein Bild öffnet die Großansicht.</p>
+                </div>
                 <div class="drop-overlay" id="image-drop-overlay">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -99,6 +101,7 @@
                     <h2 class="sanitize-panel-title">Redigiert</h2>
                     <div class="sanitize-panel-actions">
                         <span id="image-status" class="sanitize-status" style="display: none;"></span>
+                        <button type="button" id="ocr-text-btn" class="btn btn-secondary btn-sm" style="display: none;">Erkannter Text</button>
                         <button type="button" id="download-image-btn" class="btn btn-secondary btn-sm" style="display: none;">PNG laden</button>
                     </div>
                 </div>
@@ -106,13 +109,28 @@
                     <span class="image-placeholder" id="image-redacted-placeholder">Das redigierte Bild erscheint hier ...</span>
                     <img id="image-redacted" alt="Redigiertes Bild" style="display: none;">
                 </div>
-                <div id="image-meta" class="image-meta"></div>
-                <div id="image-chips" class="tags" style="display: none;"></div>
-                <div id="image-ocr-output" class="sanitize-output is-empty">Der erkannte Text erscheint hier ...</div>
-                <p class="sanitize-hint">Der maskierte OCR-Text hilft beim Prüfen &ndash; Originalwert per Maus-Hover anzeigen.</p>
+                <div class="image-panel-foot">
+                    <div id="image-meta" class="image-meta"></div>
+                    <div id="image-chips" class="tags" style="display: none;"></div>
+                </div>
             </section>
         </div>
     </div>
+</div>
+
+<div class="text-modal" id="ocr-text-modal" role="dialog" aria-modal="true" aria-labelledby="ocr-text-title">
+    <div class="text-modal-box">
+        <div class="sanitize-panel-header">
+            <h2 class="sanitize-panel-title" id="ocr-text-title">Erkannter Text (maskiert)</h2>
+            <button type="button" id="ocr-text-close" class="btn btn-secondary btn-sm">Schließen</button>
+        </div>
+        <div id="image-ocr-output" class="sanitize-output is-empty">Der erkannte Text erscheint hier ...</div>
+        <p class="sanitize-hint">Der maskierte OCR-Text hilft beim Prüfen &ndash; Originalwert per Maus-Hover anzeigen.</p>
+    </div>
+</div>
+
+<div class="image-zoom" id="image-zoom" title="Klicken oder Esc zum Schließen">
+    <div class="image-zoom-frame" id="image-zoom-frame"></div>
 </div>
 
 <script>
@@ -150,6 +168,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const imageMeta = document.getElementById('image-meta');
     const imageChips = document.getElementById('image-chips');
     const imageOcrOutput = document.getElementById('image-ocr-output');
+    const ocrTextBtn = document.getElementById('ocr-text-btn');
+    const ocrTextModal = document.getElementById('ocr-text-modal');
+    function closeOcrText() { ocrTextModal.classList.remove('is-open'); }
+    ocrTextBtn.addEventListener('click', function() { ocrTextModal.classList.add('is-open'); });
+    document.getElementById('ocr-text-close').addEventListener('click', closeOcrText);
+    ocrTextModal.addEventListener('click', function(e) { if (e.target === ocrTextModal) closeOcrText(); });
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeOcrText(); });
     const imageDropOverlay = document.getElementById('image-drop-overlay');
     const downloadImageBtn = document.getElementById('download-image-btn');
 
@@ -386,10 +411,47 @@ document.addEventListener('DOMContentLoaded', function() {
         imageOcrOutput.classList.add('is-empty');
         imageOcrOutput.textContent = 'Der erkannte Text erscheint hier ...';
         downloadImageBtn.style.display = 'none';
+        ocrTextBtn.style.display = 'none';
         lastRedactedDataUri = '';
     }
 
+    // Put the canvas exactly over the displayed image (not the whole stage).
+    function positionImageOverlay() {
+        if (imageOriginal.style.display === 'none' || !imageOriginal.clientWidth) return;
+        imageOverlay.style.left = imageOriginal.offsetLeft + 'px';
+        imageOverlay.style.top = imageOriginal.offsetTop + 'px';
+        imageOverlay.style.width = imageOriginal.clientWidth + 'px';
+        imageOverlay.style.height = imageOriginal.clientHeight + 'px';
+    }
+    window.addEventListener('resize', positionImageOverlay);
+
+    // Click a preview -> full-size view (original with its red markings).
+    const imageZoom = document.getElementById('image-zoom');
+    const imageZoomFrame = document.getElementById('image-zoom-frame');
+    function openImageZoom(source, withOverlay) {
+        if (!source.getAttribute('src')) return;
+        const base = document.createElement('img');
+        base.src = source.src;
+        imageZoomFrame.replaceChildren(base);
+        if (withOverlay && imageOverlay.width > 0) {
+            const marks = document.createElement('img');
+            marks.className = 'zoom-overlay';
+            marks.src = imageOverlay.toDataURL('image/png');
+            imageZoomFrame.appendChild(marks);
+        }
+        imageZoom.classList.add('is-open');
+    }
+    function closeImageZoom() {
+        imageZoom.classList.remove('is-open');
+        imageZoomFrame.replaceChildren();
+    }
+    imageZoom.addEventListener('click', closeImageZoom);
+    document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeImageZoom(); });
+    imageOriginal.addEventListener('click', function() { openImageZoom(imageOriginal, true); });
+    imageRedacted.addEventListener('click', function() { openImageZoom(imageRedacted, false); });
+
     function drawImageOverlay(redactions, width, height) {
+        positionImageOverlay();
         imageOverlay.width = width;
         imageOverlay.height = height;
         const ctx = imageOverlay.getContext('2d');
@@ -441,6 +503,7 @@ document.addEventListener('DOMContentLoaded', function() {
         imageOcrOutput.classList.add('is-empty');
         imageOcrOutput.textContent = 'Der erkannte Text erscheint hier ...';
         downloadImageBtn.style.display = 'none';
+        ocrTextBtn.style.display = 'none';
         lastRedactedDataUri = '';
 
         const formData = new FormData();
@@ -476,6 +539,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 imageOcrOutput.textContent = 'Kein Text erkannt.';
             }
             downloadImageBtn.style.display = 'inline-flex';
+            ocrTextBtn.style.display = 'inline-flex';
 
             const count = Object.keys(data.mapping || {}).length;
             const redactionCount = (data.redactions || []).length;
@@ -512,6 +576,7 @@ document.addEventListener('DOMContentLoaded', function() {
             imageRedactedPlaceholder.style.display = '';
             imageOverlay.width = imageOriginal.naturalWidth;
             imageOverlay.height = imageOriginal.naturalHeight;
+            positionImageOverlay();
             sendImage(file);
         };
         imageOriginal.src = originalObjectUrl;

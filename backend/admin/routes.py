@@ -48,6 +48,7 @@ from backend.ocr_settings import (
     settings_for_admin,
 )
 from backend.assets import asset_url
+from backend.version import get_version
 from backend.config import API_KEYS_FROM_ENV, MODELS_FROM_ENV, TRACE_ENABLED, TRACE_RETENTION_DAYS
 from backend.database import SessionLocal
 from backend.database.crud import (
@@ -83,6 +84,7 @@ logger = logging.getLogger("uvicorn.error")
 TEMPLATES_DIR = Path(__file__).resolve().parents[2] / "frontend" / "templates"
 templates = Jinja2Templates(directory=TEMPLATES_DIR)
 templates.env.globals["asset_url"] = asset_url
+templates.env.globals["app_version"] = get_version()
 
 # Valid user roles.
 VALID_ROLES = ("admin", "viewer")
@@ -114,6 +116,38 @@ BASE_ENTITY_SOURCES = {
     "EMAIL_ADDRESS": "Presidio E-Mail",
     "PHONE_NUMBER": "Presidio Telefon",
 }
+
+
+QUALITY_BERT_MODEL = "transformer_ner_fhswf"
+QUALITY_OPENMED_PREFIX = "transformer_pii_openmed_"
+
+
+def missing_quality_models() -> list[str]:
+    """
+    Which of the recommended detector groups are not switched on yet.
+
+    Best detection quality needs the BERT NER model *and* at least one
+    OpenMed PII model (on the German test letters OpenMed adds ~10 points of
+    fully masked sensitive words). Returns ["BERT"] and/or ["OpenMed"] for the
+    missing groups, empty when both are active. Used for the banner in the
+    base template; any DB problem hides the hint instead of breaking pages.
+    """
+    db = SessionLocal()
+    try:
+        active = {m.name for m in get_detector_models(db) if m.is_active}
+    except Exception:
+        return []
+    finally:
+        db.close()
+    missing = []
+    if QUALITY_BERT_MODEL not in active:
+        missing.append("BERT")
+    if not any(name.startswith(QUALITY_OPENMED_PREFIX) for name in active):
+        missing.append("OpenMed")
+    return missing
+
+
+templates.env.globals["missing_quality_models"] = missing_quality_models
 
 
 def _active_model_entity_sources(db) -> dict[str, list[str]]:

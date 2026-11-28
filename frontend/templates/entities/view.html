@@ -11,7 +11,7 @@
     <h1>{{ entity.name }}</h1>
     {% if user.role == 'admin' %}
     <div class="header-actions">
-        <a href="/admin/entities/{{ entity.id }}/edit" class="btn btn-secondary">Bearbeiten</a>
+        <a href="/admin/entities/{{ entity.id }}/edit" class="btn btn-secondary">Stammdaten ändern</a>
         <form method="POST" action="/admin/entities/{{ entity.id }}/delete" class="inline-form" onsubmit="return confirm('Diese Entität wirklich löschen? Muster und Kontextwörter werden mitgelöscht.');">
             <button type="submit" class="btn btn-danger">Löschen</button>
         </form>
