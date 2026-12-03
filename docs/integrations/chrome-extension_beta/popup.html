@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>EntityGuard Mappings</title>
+    <style>
+        body { font: 13px system-ui, sans-serif; width: 360px; margin: 0; padding: 12px; }
+        h1 { font-size: 15px; margin: 0 0 8px; }
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; padding: 10px 6px 4px; color: #64748b; font-size: 12px; }
+        td { padding: 4px 6px; border-bottom: 1px solid #ddd; word-break: break-word; }
+        td:first-child { font-family: monospace; color: #0a7c3a; white-space: nowrap; }
+        .leer { color: #777; padding: 8px 0; }
+        button { margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <h1>EntityGuard: maskierte Werte</h1>
+    <div id="leer" class="leer" hidden>Noch nichts maskiert in dieser Browser-Sitzung.</div>
+    <table id="tabelle"></table>
+    <button id="clear">Mapping leeren</button>
+    <script src="popup.js"></script>
+</body>
+</html>
