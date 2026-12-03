@@ -63,7 +63,7 @@ let store = {};
 // Aufbau in storage.session: { "claude.ai": { "[NAME_1]": "Max" }, "chatgpt.com": { ... } }.
 // Jede Seite sieht nur ihren eigenen Teil, so bekommt chatgpt.com nie Werte aus claude.ai.
 const ownPart = (all) => (all && typeof all[location.hostname] === "object" ? all[location.hostname] : {});
-chrome.storage.session.get("mapping").then((r) => {
+const storeLoaded = chrome.storage.session.get("mapping").then((r) => {
     store = ownPart(r.mapping);
     restoreIn(document.body);
 });
@@ -415,9 +415,14 @@ function findLeak(text) {
     return null;
 }
 
-window.addEventListener("message", (e) => {
-    if (e.source !== window || e.data?.channel !== "entityguard-tripwire-check") return;
+// Privater Kanal zu tripwire.js: Ein MessageChannel statt window.postMessage, damit Skripte der
+// Seite die Prüfung nicht selbst anfragen können (sonst könnten sie Klartextwerte erraten:
+// "enthält dieser Text einen bekannten Wert?"). tripwire.js nimmt den Port als Erstes entgegen
+// und stoppt das Event; beide Skripte laufen bei document_start vor den Seitenskripten.
+const channel = new MessageChannel();
+channel.port1.onmessage = async (e) => {
     const { id, text } = e.data;
+    await storeLoaded;
     const hit = tripwireOn && typeof text === "string" ? findLeak(text) : null;
     if (hit) {
         showToast(
@@ -426,10 +431,6 @@ window.addEventListener("message", (e) => {
             "error",
         );
     }
-    window.postMessage({ channel: "entityguard-tripwire-reply", id, hit }, "*"); // nur der Platzhalter, nie der Wert
-});
-
-// Meldet der Seite-Seite, dass die Prüfung bereit ist (Store ist dann geladen).
-chrome.storage.session.get("mapping").then(() => {
-    window.postMessage({ channel: "entityguard-tripwire-ready" }, "*");
-});
+    channel.port1.postMessage({ id, hit: Boolean(hit) }); // nur ja/nein, nie Platzhalter oder Wert
+};
+window.postMessage({ channel: "entityguard-tripwire-handshake" }, "*", [channel.port2]);

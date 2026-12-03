@@ -21,8 +21,10 @@
                 "https://webui.s2a-ot.digital/*"
             ],
             "js": [
-                "content.js"
-            ]
+                "tripwire.js"
+            ],
+            "world": "MAIN",
+            "run_at": "document_start"
         },
         {
             "matches": [
@@ -32,9 +34,8 @@
                 "https://webui.s2a-ot.digital/*"
             ],
             "js": [
-                "tripwire.js"
+                "content.js"
             ],
-            "world": "MAIN",
             "run_at": "document_start"
         }
     ],
