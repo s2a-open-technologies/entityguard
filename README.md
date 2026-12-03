@@ -363,11 +363,11 @@ Das Umschalten von Modellen unter **Modelle** löst den Reload automatisch aus.
 
 EntityGuard lässt sich als Filter in OpenWebUI einbinden. Der Filter fängt jede Nutzer-Nachricht ab, schickt sie an EntityGuard und ersetzt den Originaltext durch die anonymisierte Version — bevor das LLM sie sieht. Der fertige Filter behandelt auch Bilder.
 
-Vollständige Anleitung inkl. Filter-Code, Konfiguration und Docker-Setup: **[docs/OpenWebUI.md](docs/OpenWebUI.md)**
+Vollständige Anleitung inkl. Konfiguration, Docker-Setup und Fehlerbehebung: **[docs/integrations/openwebui/README.md](docs/integrations/openwebui/README.md)**
 
 **Kurzfassung:**
 
-1. Filter aus [`integrations/openwebui/entityguard_filter.py`](integrations/openwebui/entityguard_filter.py) in OpenWebUI unter **Settings → Functions** einfügen (Kurzanleitung: [`integrations/openwebui/README.md`](integrations/openwebui/README.md))
+1. Filter aus [`docs/integrations/openwebui/entityguard_filter.py`](docs/integrations/openwebui/entityguard_filter.py) in OpenWebUI unter **Settings → Functions** einfügen (Kurzanleitung: [`docs/integrations/openwebui/README.md`](docs/integrations/openwebui/README.md))
 2. Als globalen Filter aktivieren
 3. `api_url` auf den EntityGuard-Dienst setzen **und** `api_key` auf einen im Admin-Interface erzeugten Schlüssel:
 
@@ -380,7 +380,7 @@ Vollständige Anleitung inkl. Filter-Code, Konfiguration und Docker-Setup: **[do
 Optional kann der Filter die Platzhalter in der LLM-Antwort clientseitig wieder
 durch die Originalwerte ersetzen (De-Anonymisierung über das `mapping`); das
 LLM sieht die Klardaten dabei nie. Details und Code:
-[docs/OpenWebUI.md](docs/OpenWebUI.md#antwort-de-anonymisierung-mit-dem-mapping).
+[docs/integrations/openwebui/README.md](docs/integrations/openwebui/README.md#rückübersetzung-restore_mapping).
 
 Für Bilder zusätzlich `documents_api_url` auf den Dokument-Endpunkt setzen (z. B.
 `http://entityguard:9500/api/v1/sanitize/documents`) und `image_mode` wählen:
@@ -567,7 +567,7 @@ main.py                          FastAPI App Factory, Uvicorn Port 9500
 │   ├── static/                  CSS, JS
 │   └── templates/               Jinja2-Templates (Admin-UI, Sanitize-Seite)
 │
-├── integrations/openwebui/      Fertiger OpenWebUI-Filter (Text + Bilder)
+├── docs/integrations/openwebui/      Fertiger OpenWebUI-Filter (Text + Bilder)
 │
 └── alembic/                     Datenbankmigrationen (inkl. Seed-Daten)
 ```

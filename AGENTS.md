@@ -53,10 +53,10 @@ Service listens on `http://localhost:9500` (`main.py` hardcodes the port).
 - `backend/admin/routes.py` — HTML admin UI under `/admin/*`; `/` redirects to dashboard or login.
 - `backend/database/` — SQLAlchemy models and CRUD.
 - `frontend/templates/` + `frontend/static/` — Jinja2 templates and CSS/JS assets (served at `/static`).
-- `integrations/openwebui/entityguard_filter.py` — ready-to-paste OpenWebUI filter (whole context + text/images); see `docs/OpenWebUI.md` and `integrations/openwebui/README.md`.
+- `docs/integrations/openwebui/entityguard_filter.py` — ready-to-paste OpenWebUI filter (whole context + text/images); docs in `docs/integrations/openwebui/README.md`.
 - `/admin/sanitize` is login-protected and calls same-origin session proxies `POST /admin/sanitize/api` (text) and `POST /admin/sanitize/api/document` (PDF or image: also returns the rendered original pages, boxes and the masked PDF for the preview); no API key reaches the browser. The old public `public_router` / `backend/views/public.py` was removed.
 - `/admin/ocr` edits `app_settings` OCR keys; env vars win over DB values.
-- Layout: `main.py` in root; code in `backend/`, templates/assets in `frontend/`, optional integrations in `integrations/`.
+- Layout: `main.py` in root; code in `backend/`, templates/assets in `frontend/`, optional integrations in `docs/integrations/`.
 
 ## Users, Roles, Audit & Tracing
 
@@ -116,8 +116,7 @@ Service listens on `http://localhost:9500` (`main.py` hardcodes the port).
 ## References
 
 - `README.md` — user-facing docs, API examples, OpenWebUI setup.
-- `integrations/openwebui/README.md` — ready-to-use filter installation/valves.
-- `docs/OpenWebUI.md` — filter variants and background.
+- `docs/integrations/openwebui/README.md` — ready-to-use filter installation/valves, Docker, troubleshooting.
 - `docs/data-mapping.md` — data flow / ROPA starting point.
 - `docs/pii.md` — masking pipeline and response contract.
 - `docs/audit-checklist-entityguard.md` — audit self-assessment.

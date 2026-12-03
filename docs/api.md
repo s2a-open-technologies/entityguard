@@ -162,4 +162,4 @@ Behandeln Sie jeden Fehler als „nicht verarbeitet“ und leiten Sie **niemals*
 - Die Aufrufe sind synchron und CPU-lastig. Das erste Bild nach dem Start ist langsam (Modelle werden geladen), planen Sie großzügige Timeouts (z. B. 300 s) und einen Aufwärmaufruf ein.
 - `mapping` enthält Klartext-Originalwerte und gehört nur in vertrauenswürdige Speicher.
 - Das Tracing speichert nur Metadaten (Länge, Anzahl der Treffer, Dauer, Schlüsselpräfix).
-- Fertige Anbindung an OpenWebUI: [`integrations/openwebui/`](../integrations/openwebui/README.md).
+- Fertige Anbindung an OpenWebUI: [`docs/integrations/openwebui/`](integrations/openwebui/README.md).
