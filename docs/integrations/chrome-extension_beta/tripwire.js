@@ -1,39 +1,42 @@
 // Läuft im Kontext der Chat-Seite (world: "MAIN"), damit fetch/XHR der Seite erreichbar sind.
 // Sicherung gegen Klartext: Jede ausgehende Anfrage mit Body wird vorher vom Content-Skript
 // (isolierte Welt) auf bekannte Klartextwerte geprüft. Treffer = Anfrage wird abgebrochen.
-// Der Body stammt von der Seite selbst, über postMessage wird also nichts Neues preisgegeben.
+// Die Prüfung läuft über einen privaten MessageChannel, den Seitenskripte nicht erreichen,
+// und antwortet nur mit ja/nein.
 // Grenze: Eine Seite, die dieses Skript gezielt aushebeln will, kann das. Es fängt Versehen ab
 // (z. B. "Nachricht bearbeiten" oder neue Sendewege), keinen böswilligen Anbieter.
 (() => {
-    const CH = "entityguard-tripwire";
     const pending = new Map(); // id -> resolve
     let nextId = 0;
-    let ready = false; // erst scharf, wenn das Content-Skript sich gemeldet hat
+    let port = null; // privater Kanal zum Content-Skript; erst damit ist die Sicherung scharf
 
+    // Der Handshake kommt vom Content-Skript (document_start, vor allen Seitenskripten).
+    // Capture + stopImmediatePropagation: später registrierte Seitenskripte sehen ihn nicht.
     window.addEventListener("message", (e) => {
-        if (e.source !== window || !e.data) return;
-        if (e.data.channel === `${CH}-ready`) ready = true;
-        if (e.data.channel === `${CH}-reply`) {
-            pending.get(e.data.id)?.(e.data.hit);
-            pending.delete(e.data.id);
-        }
-    });
+        if (port || e.source !== window || e.data?.channel !== "entityguard-tripwire-handshake" || !e.ports[0]) return;
+        e.stopImmediatePropagation();
+        port = e.ports[0];
+        port.onmessage = (m) => {
+            pending.get(m.data.id)?.(m.data.hit);
+            pending.delete(m.data.id);
+        };
+    }, true);
 
-    // Eingang: Text. Ausgang: Promise auf den Platzhalter des Treffers oder null.
+    // Eingang: Text. Ausgang: Promise auf true (enthält Klartext) oder false.
     // Antwortet das Content-Skript nicht (z. B. Extension neu geladen): blockieren (fail-closed).
     function check(text) {
-        if (!ready || !text) return Promise.resolve(null);
+        if (!port || !text) return Promise.resolve(false);
         return new Promise((resolve) => {
             const id = ++nextId;
             const timer = setTimeout(() => {
                 pending.delete(id);
-                resolve("keine Antwort der Extension");
+                resolve(true);
             }, 3000);
             pending.set(id, (hit) => {
                 clearTimeout(timer);
                 resolve(hit);
             });
-            window.postMessage({ channel: `${CH}-check`, id, text }, "*");
+            port.postMessage({ id, text });
         });
     }
 
@@ -55,7 +58,7 @@
 
     const origFetch = window.fetch;
     window.fetch = async function (input, init) {
-        if (ready) {
+        if (port) {
             let text = "";
             if (init?.body !== undefined) {
                 text = await bodyText(init.body);
@@ -63,14 +66,14 @@
                 text = await input.clone().text().catch(() => "");
             }
             const hit = await check(text);
-            if (hit) throw new TypeError(`EntityGuard: Anfrage blockiert (${hit})`);
+            if (hit) throw new TypeError("EntityGuard: Anfrage blockiert (Klartext erkannt)");
         }
         return origFetch.call(this, input, init);
     };
 
     const origSend = XMLHttpRequest.prototype.send;
     XMLHttpRequest.prototype.send = function (body) {
-        if (!ready) return origSend.call(this, body);
+        if (!port) return origSend.call(this, body);
         bodyText(body)
             .then(check)
             .then((hit) => {
