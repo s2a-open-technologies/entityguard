@@ -18,6 +18,11 @@ section as the GitHub Release notes.
 - Weiterleitungen auf die Entitäts-Detailseite übernehmen die ID aus der Datenbankzeile statt aus der Anfrage (zwei weitere CodeQL-Meldungen „URL redirection“); eine unbekannte Entität liefert 404, und Kontextwörter werden nur noch für existierende Entitäten angelegt.
 - Login-Bremse: 5 Fehlversuche pro Benutzer und Adresse bzw. 20 pro Adresse sperren die Adresse 15 Minuten (HTTP 429, `Retry-After`).
 - Antwort-Header auf jeder Antwort (`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`), Admin-Seiten zusätzlich `Cache-Control: no-store`. Das Session-Cookie ist `Secure`, wenn der Browser per HTTPS zugreift (auch hinter einem Proxy mit `X-Forwarded-Proto`).
+### Changed
+
+- Die Integrationen liegen jetzt unter `docs/integrations/` (vorher `integrations/`).
+- `docs/OpenWebUI.md` entfällt: Sie duplizierte den fertigen Filter in mehreren veralteten Code-Kopien. Die einzige Anleitung ist jetzt `docs/integrations/openwebui/README.md` (ergänzt um `api_url` je Umgebung, Aktivierung, Rückübersetzung, Bild-Grenzen und Fehlerbehebung); README und AGENTS verweisen dorthin.
+
 ### Fixed
 
 - Deaktivierte Transformer-Modelle (BERT/OpenMed) gaben ihren GPU-Speicher nie zurück: Sie blieben im Modul-Cache, und PyTorch behält freigegebenen Speicher reserviert. Beim Umschalten im Admin und bei `/reload` werden nicht mehr aktive Modelle jetzt aus dem Cache entfernt und der Speicher mit `gc.collect()` und `torch.cuda.empty_cache()` zurückgegeben (gemessen: 3318 MiB mit allen vier Modellen, 419 MiB mit einem, 0 MiB ohne).
