@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>EntityGuard Einstellungen</title>
+    <style>
+        :root { --gruen: #16a34a; --text: #0f172a; --grau: #64748b; --rand: #e2e8f0; }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: #f8fafc; color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+        main { max-width: 640px; margin: 32px auto; padding: 0 16px; }
+        header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+        header img { width: 40px; height: 40px; }
+        h1 { margin: 0; font-size: 22px; }
+        section { background: #fff; border: 1px solid var(--rand); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
+        h2 { margin: 0 0 12px; font-size: 16px; color: var(--gruen); }
+        label { display: block; font-weight: 600; margin-top: 14px; }
+        label:first-of-type { margin-top: 0; }
+        .hinweis { display: block; font-weight: 400; color: var(--grau); font-size: 13px; margin-top: 2px; }
+        input, select { width: 100%; margin-top: 6px; padding: 9px 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+        input:focus, select:focus { outline: 2px solid var(--gruen); outline-offset: 1px; }
+        label.haken { font-weight: 600; }
+        label.haken input { width: auto; margin: 0 8px 0 0; }
+        .aktionen { display: flex; align-items: center; gap: 10px; }
+        button { padding: 9px 16px; border-radius: 8px; border: 1px solid var(--gruen); font: inherit; cursor: pointer; }
+        #save { background: var(--gruen); color: #fff; }
+        #test { background: #fff; color: var(--gruen); }
+        #status { color: var(--grau); }
+    </style>
+</head>
+<body>
+<main>
+    <header>
+        <img src="icons/icon48.png" alt="">
+        <h1>EntityGuard Web Extension</h1>
+    </header>
+
+    <section>
+        <h2>Verbindung</h2>
+        <label>EntityGuard-URL
+            <input id="url" placeholder="http://localhost:9500" />
+        </label>
+        <label>API-Key
+            <input id="apiKey" type="password" placeholder="eg_…" />
+            <span class="hinweis">Im EntityGuard-Admin unter „API-Schlüssel“ erzeugen. Wird nur lokal in diesem Browser gespeichert.</span>
+        </label>
+    </section>
+
+    <section>
+        <h2>Dokumente und Bilder</h2>
+        <label>Beim Anhängen von Dateien
+            <select id="docMode">
+                <option value="redact">PDF/Bilder maskieren (empfohlen)</option>
+                <option value="block">Datei-Uploads blockieren</option>
+                <option value="off">Nicht eingreifen (unmaskiert, nicht empfohlen)</option>
+            </select>
+            <span class="hinweis">Gilt für Dateiauswahl, Drag &amp; Drop und Einfügen. Bei „maskieren“ werden nur PDF, PNG, JPEG und WebP bis 30 MB akzeptiert, alles andere wird blockiert. Die maskierte Datei besteht aus Bildern (keine Textebene).</span>
+        </label>
+        <label>Zeitlimit pro Datei (Sekunden)
+            <input id="docTimeout" type="number" min="10" max="900" step="10" />
+            <span class="hinweis">Das erste Dokument nach dem Start des Servers dauert länger (Modelle werden geladen).</span>
+        </label>
+    </section>
+
+    <section>
+        <h2>Sicherheit</h2>
+        <label class="haken"><input id="tripwire" type="checkbox" />
+            Ausgehende Anfragen auf Klartext prüfen
+            <span class="hinweis">Zweite Sicherung: Enthält eine Anfrage der Chat-Seite einen Wert, den EntityGuard maskiert hat (z. B. beim Bearbeiten alter Nachrichten), wird sie blockiert. Werte unter 4 Zeichen und Anfragen per WebSocket/sendBeacon werden nicht geprüft.</span>
+        </label>
+        <label class="haken"><input id="restoreInChat" type="checkbox" />
+            Platzhalter im Chat zurückübersetzen
+            <span class="hinweis">Zeigt im Chat Klartext statt [NAME_1]. Der Klartext steht dann im DOM der Chat-Seite und kann von deren Skripten gelesen werden. Für maximalen Schutz ausschalten: Die Werte stehen dann nur im Toast und im Popup. Wirkt auf bereits geladene Seiten erst nach F5.</span>
+        </label>
+    </section>
+
+    <div class="aktionen">
+        <button id="save">Speichern</button>
+        <button id="test">Verbindung testen</button>
+        <span id="status"></span>
+    </div>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

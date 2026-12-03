@@ -18,6 +18,10 @@ section as the GitHub Release notes.
 - Weiterleitungen auf die Entitäts-Detailseite übernehmen die ID aus der Datenbankzeile statt aus der Anfrage (zwei weitere CodeQL-Meldungen „URL redirection“); eine unbekannte Entität liefert 404, und Kontextwörter werden nur noch für existierende Entitäten angelegt.
 - Login-Bremse: 5 Fehlversuche pro Benutzer und Adresse bzw. 20 pro Adresse sperren die Adresse 15 Minuten (HTTP 429, `Retry-After`).
 - Antwort-Header auf jeder Antwort (`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`), Admin-Seiten zusätzlich `Cache-Control: no-store`. Das Session-Cookie ist `Secure`, wenn der Browser per HTTPS zugreift (auch hinter einem Proxy mit `X-Forwarded-Proto`).
+### Added
+
+- Chrome-Extension (Beta, `docs/integrations/chrome-extension_beta/`) für ChatGPT, Claude und OpenWebUI: maskiert Chat-Eingaben beim Senden über `/api/v1/sanitize`, ohne Filter in der Chat-Anwendung (fail-closed). Zeigt je Nachricht ein Toast mit den maskierten Werten und ein Popup mit dem Mapping der Sitzung (nur RAM, pro Seite getrennt), übersetzt Platzhalter in Antworten optional zurück und maskiert angehängte PDFs/Bilder über `/api/v1/sanitize/documents` (Dateiauswahl, Drag & Drop, Einfügen). Eine Sicherung blockiert ausgehende Anfragen, die bekannte Klartextwerte enthalten. Einstellungen auf der Optionsseite.
+
 ### Changed
 
 - Die Integrationen liegen jetzt unter `docs/integrations/` (vorher `integrations/`).

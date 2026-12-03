@@ -1,0 +1,55 @@
+{
+    "manifest_version": 3,
+    "name": "EntityGuard Web Extension",
+    "version": "0.1",
+    "description": "Web Layer für den EntityGuard, damit Texte auf Browserebene maskiert werden",
+    "permissions": [
+        "storage"
+    ],
+    "host_permissions": [
+        "http://localhost:9500/*"
+    ],
+    "background": {
+        "service_worker": "background.js"
+    },
+    "content_scripts": [
+        {
+            "matches": [
+                "https://claude.ai/*",
+                "https://chatgpt.com/*",
+                "https://chat.openai.com/*",
+                "https://webui.s2a-ot.digital/*"
+            ],
+            "js": [
+                "content.js"
+            ]
+        },
+        {
+            "matches": [
+                "https://claude.ai/*",
+                "https://chatgpt.com/*",
+                "https://chat.openai.com/*",
+                "https://webui.s2a-ot.digital/*"
+            ],
+            "js": [
+                "tripwire.js"
+            ],
+            "world": "MAIN",
+            "run_at": "document_start"
+        }
+    ],
+    "icons": {
+        "16": "icons/icon16.png",
+        "48": "icons/icon48.png",
+        "128": "icons/icon128.png"
+    },
+    "action": {
+        "default_title": "EntityGuard: Mappings",
+        "default_icon": {
+            "16": "icons/icon16.png",
+            "48": "icons/icon48.png"
+        },
+        "default_popup": "popup.html"
+    },
+    "options_page": "options.html"
+}
