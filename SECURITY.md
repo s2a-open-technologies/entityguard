@@ -146,6 +146,10 @@ Because the input contains cleartext patient data until masked, **TLS must be
 terminated by a reverse proxy** when the service is reachable beyond a trusted
 Docker network.
 
+## Öffentliche Anonymisieren-Seite
+
+`/anonymisieren` ist **ohne Login** erreichbar, solange sie unter `/admin/public-page` live geschaltet ist (Standard: aus, Aufruf liefert 404). Sie nutzt serverseitig einen eigenen API-Schlüssel („Öffentliche Seite“); wird er deaktiviert oder gelöscht, ist die Seite offline. Dokumente werden nur im Arbeitsspeicher verarbeitet, das Tracing speichert nur Metadaten (Quelle `public-page`). Schutz vor Missbrauch: Upload-Limits (`ENTITYGUARD_DOCUMENT_*`) und ein Rate-Limit pro IP (`ENTITYGUARD_PUBLIC_PAGE_RATE_LIMIT`). Die Seite nur in Netzen freigeben, in denen offene Uploads gewollt sind; hinter einem Reverse-Proxy zählt das Limit die Proxy-IP, dort zusätzlich begrenzen.
+
 ## Audit & Tracing
 
 - **Audit log** (`audit_log`, migration `018`): append-only record of

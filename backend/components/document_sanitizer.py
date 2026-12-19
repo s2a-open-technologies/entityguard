@@ -111,6 +111,36 @@ class DocumentSanitizeResult:
     pdf_bytes: bytes | None = None
 
 
+def preview_payload(result: "DocumentSanitizeResult") -> dict:
+    """JSON for the sanitize page (admin and public): pages with the rendered original,
+    the redaction boxes and the masked page PNG, plus mapping and the masked PDF.
+    Call with ``want_images``, ``want_pdf`` and ``want_preview`` set."""
+    import base64
+
+    return {
+        "pages": [
+            {
+                "page": p.page,
+                "source": p.source,
+                "width": p.width,
+                "height": p.height,
+                "sanitized_text": p.sanitized_text,
+                "redactions": p.redaction_boxes or [],
+                "original_image_base64": base64.b64encode(p.original_jpeg).decode("ascii"),
+                "sanitized_image_base64": base64.b64encode(p.image_png).decode("ascii"),
+                "warnings": p.warnings,
+            }
+            for p in result.pages
+        ],
+        "mapping": result.mapping,
+        "page_count": result.page_count,
+        "text_layer_pages": result.text_layer_pages,
+        "ocr_pages": result.ocr_pages,
+        "latency_ms": result.latency_ms,
+        "sanitized_pdf_base64": base64.b64encode(result.pdf_bytes).decode("ascii"),
+    }
+
+
 # ----------------------------------------------------------------------------
 # Text layer detection
 # ----------------------------------------------------------------------------

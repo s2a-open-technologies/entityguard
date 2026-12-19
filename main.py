@@ -27,6 +27,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend.admin import admin_router, get_current_user
+from backend.views.public_page import public_page_router
 from backend.components.bert_recognizer import BERT_MODEL_REGISTRY, resolve_model_keys
 from backend.config import (
     ADMIN_PASSWORD_FROM_ENV, ADMIN_USERNAME_FROM_ENV, MODELS_FROM_ENV,
@@ -142,7 +143,7 @@ def create_app():
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-        if request.url.path.startswith("/admin"):
+        if request.url.path.startswith(("/admin", "/anonymisieren")):
             # admin pages can show secrets (new API key) and personal data: never cache them
             response.headers.setdefault("Cache-Control", "no-store")
         return response
@@ -155,6 +156,7 @@ def create_app():
     # Include routers
     app.include_router(entityguard_router)
     app.include_router(admin_router)
+    app.include_router(public_page_router)
 
     @app.get("/health")
     async def health():

@@ -48,6 +48,10 @@ DOCUMENT_DPI: int = _env_int("ENTITYGUARD_DOCUMENT_DPI", 150)
 # A page counts as having a usable text layer from this many real words on.
 DOCUMENT_MIN_TEXT_WORDS: int = _env_int("ENTITYGUARD_DOCUMENT_MIN_TEXT_WORDS", 8)
 
+# Public anonymisation page (/anonymisieren): max. document uploads per client IP
+# and minute; 0 disables the limit. Read once at import.
+PUBLIC_PAGE_RATE_LIMIT: int = _env_int("ENTITYGUARD_PUBLIC_PAGE_RATE_LIMIT", 20)
+
 _MIN_ENV_KEY_LENGTH = 16
 _MIN_ADMIN_CREDENTIAL_LENGTH = 8  # same rule as the admin UI password forms
 

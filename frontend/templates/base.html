@@ -41,6 +41,14 @@
                     </svg>
                     Anonymisieren
                 </a>
+                <a href="/admin/public-page" class="nav-item {% if '/admin/public-page' in request.url.path %}active{% endif %}">
+                    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10"/>
+                        <path d="M2 12h20"/>
+                        <path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"/>
+                    </svg>
+                    Öffentliche Seite
+                </a>
                 <a href="/admin/ocr" class="nav-item {% if request.url.path == '/admin/ocr' %}active{% endif %}">
                     <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <rect x="3" y="3" width="18" height="18" rx="2"/>
