@@ -13,6 +13,7 @@ pytest.importorskip("pydantic")
 
 _PATH = (
     Path(__file__).resolve().parent.parent
+    / "docs"
     / "integrations"
     / "openwebui"
     / "entityguard_filter.py"
