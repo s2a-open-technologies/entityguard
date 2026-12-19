@@ -34,6 +34,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.8.11 /uv /uvx /bin/
 COPY pyproject.toml uv.lock ./
 # ROCm: Das +rocm-Wheel deklariert seine ROCm-Bibliotheken als pip-Abhängigkeit
 # (rocm[libraries,device-all], triton-rocm); deshalb hier MIT Abhängigkeiten installieren.
+# uv bevorzugt --extra-index-url vor --index-url: der ROCm-Index muss der Extra-Index
+# sein, sonst gewinnt das gleich versionierte CUDA-torch von PyPI.
 # cpu/rocm tauschen torch nach uv sync gegen die Variante aus und räumen die
 # CUDA-/Triton-Reste aus dem Lockfile wieder weg (sonst lägen sie im Image).
 # RapidOCR auf CUDA/ROCm nutzt torch; dessen .pth-Modelle sind nicht im Wheel und
@@ -45,8 +47,8 @@ RUN uv sync --frozen --no-dev && \
             --index-url https://download.pytorch.org/whl/cpu; \
     elif [ "$TORCH_VARIANT" = "rocm" ]; then \
         uv pip install --python /app/.venv/bin/python --reinstall-package torch torch \
-            --index-url https://download.pytorch.org/whl/rocm10.2 \
-            --extra-index-url https://pypi.org/simple; \
+            --index-url https://pypi.org/simple \
+            --extra-index-url https://download.pytorch.org/whl/rocm10.2; \
     fi && \
     if [ "$TORCH_VARIANT" != "default" ]; then \
         uv pip uninstall --python /app/.venv/bin/python \
