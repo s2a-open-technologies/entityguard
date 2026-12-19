@@ -17,7 +17,7 @@ docker compose up -d
 curl http://localhost:9500/health
 ```
 
-Der Container läuft als Nicht-Root-Benutzer. Beim Start passt er die Rechte am Datenvolume an und führt die Datenbankmigrationen aus. Es gibt Images mit und ohne GPU-Unterstützung (Variante `-cpu` ohne CUDA).
+Der Container läuft als Nicht-Root-Benutzer. Beim Start passt er die Rechte am Datenvolume an und führt die Datenbankmigrationen aus. Es gibt Images mit NVIDIA-GPU-Unterstützung (Standard), ohne GPU (Variante `-cpu`) und für AMD-GPUs (Variante `-rocm`, ROCm; nur amd64, `/dev/kfd` und `/dev/dri` durchreichen).
 
 ## Lokal (Entwicklung)
 
