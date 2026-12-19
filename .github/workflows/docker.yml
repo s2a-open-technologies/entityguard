@@ -19,7 +19,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [default, cpu]
+        # rocm = torch-ROCm-Wheels für AMD-GPUs, nur linux/amd64 (keine arm64-Wheels)
+        variant: [default, cpu, rocm]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -41,7 +42,7 @@ jobs:
           images: ${{ env.IMAGE }}
           flavor: |
             latest=false
-            suffix=${{ matrix.variant == 'cpu' && '-cpu' || '' }},onlatest=true
+            suffix=${{ matrix.variant == 'cpu' && '-cpu' || matrix.variant == 'rocm' && '-rocm' || '' }},onlatest=true
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -75,7 +76,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
+          platforms: "${{ matrix.variant == 'rocm' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}"
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

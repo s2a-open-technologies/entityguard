@@ -24,12 +24,15 @@ section as the GitHub Release notes.
 - **Mehrere Dokumente gleichzeitig** in der Dokument-Ansicht von `/admin/sanitize` und auf der öffentlichen Seite (Dateiauswahl, Drag & Drop). Die Dokumente werden nacheinander verarbeitet; ein Fehler bei einer Datei stoppt die anderen nicht (je Datei fail-closed).
 - **Maskierter Download als Markdown** zusätzlich zu den geschwärzten PNG/PDF-Downloads: eine `.maskiert.md` je Dokument (Platzhalter statt Schwärzung, Seiten als Überschriften), mehrere Dokumente als ZIP; optional per Checkbox eine `.mapping.md` mit den Originalwerten (Klartext-Warnung). Erzeugt im Browser aus der vorhandenen Antwort (`frontend/static/js/eg-docs.js`).
 - Chrome-Extension (Beta, `docs/integrations/chrome-extension_beta/`) für ChatGPT, Claude und OpenWebUI: maskiert Chat-Eingaben beim Senden über `/api/v1/sanitize`, ohne Filter in der Chat-Anwendung (fail-closed). Zeigt je Nachricht ein Toast mit den maskierten Werten und ein Popup mit dem Mapping der Sitzung (nur RAM, pro Seite getrennt), übersetzt Platzhalter in Antworten optional zurück und maskiert angehängte PDFs/Bilder über `/api/v1/sanitize/documents` (Dateiauswahl, Drag & Drop, Einfügen). Eine Sicherung blockiert ausgehende Anfragen, die bekannte Klartextwerte enthalten (Prüfung über einen privaten `MessageChannel`, den Seitenskripte nicht erreichen; Antwort nur ja/nein). Einstellungen auf der Optionsseite.
+- **ROCm-Image für AMD-GPUs** (Tag-Suffix `-rocm`, z. B. `latest-rocm`): dritte Build-Variante (`TORCH_VARIANT=rocm`). Der Docker-Build tauscht torch nach `uv sync` gegen die ROCm-Wheels von `download.pytorch.org/whl/rocm10.2` (derzeit `2.16.0+rocm10.2`; das Lockfile bleibt auf 2.15.0) und entfernt die CUDA-/Triton-Pakete. Gebaut wird nur für `linux/amd64` (PyTorch bietet keine arm64-ROCm-Wheels); im Betrieb müssen `/dev/kfd` und `/dev/dri` durchgereicht werden. Die GPU-Erkennung (`torch.cuda.is_available()`) funktioniert unter ROCm unverändert, RapidOCR und die Transformer-Modelle nutzen die AMD-GPU ohne Codeänderung.
+
 ### Changed
 
 - Der Beta-Hinweis (Badge und Einleitungssatz) im Dokument-Tab der Anonymisieren-Seite (`/admin/sanitize`, `/anonymisieren`) entfällt.
 
 - Die Integrationen liegen jetzt unter `docs/integrations/` (vorher `integrations/`).
 - `docs/OpenWebUI.md` entfällt: Sie duplizierte den fertigen Filter in mehreren veralteten Code-Kopien. Die einzige Anleitung ist jetzt `docs/integrations/openwebui/README.md` (ergänzt um `api_url` je Umgebung, Aktivierung, Rückübersetzung, Bild-Grenzen und Fehlerbehebung); README und AGENTS verweisen dorthin.
+- Die `-cpu`-Variante räumt nach dem Torch-Swap auch die CUDA-Metapakete `cuda-bindings`/`cuda-toolkit` aus dem Lockfile ab (bisher blieben sie im `-cpu`-Image stehen).
 
 ### Fixed
 

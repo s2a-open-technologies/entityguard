@@ -401,7 +401,9 @@ Sprachpakete `deu` und `eng` bereits beim Build — der Container ist beim Start
 sofort bereit. RapidOCR ist im Image enthalten. Im Standard-Image
 (torch mit CUDA) läuft es auf einer NVIDIA-GPU über torch, die Modelle dafür
 werden beim Build vorgeladen; das `-cpu`-Image nutzt Tesseract bzw. RapidOCR
-auf der CPU.
+auf der CPU. Das `-rocm`-Image enthält die ROCm-Wheels von PyTorch und
+beschleunigt dieselbe Erkennung auf AMD-GPUs (die GPU-Erkennung fragt
+`torch.cuda.is_available()` ab, das auch unter ROCm zutrifft).
 
 ### Headless (ohne Admin-UI)
 
@@ -453,14 +455,31 @@ docker-compose logs -f entityguard
 
 Das `docker-compose.yml` nutzt das benannte Volume `entityguard-data` (`/app/data`). Die SQLite-Datenbank und der HuggingFace-Modell-Cache bleiben bei `docker-compose down` erhalten. Beim Start führt der Container `alembic upgrade head` aus, ein Image-Update migriert also auch ein bestehendes Volume.
 
-### Fertige Images (GHCR, amd64 + arm64)
+### Fertige Images (GHCR)
 
 ```bash
 docker pull ghcr.io/s2a-open-technologies/entityguard:latest       # torch Standard (CUDA-Wheels auf amd64)
 docker pull ghcr.io/s2a-open-technologies/entityguard:latest-cpu   # torch CPU-only, deutlich kleiner
+docker pull ghcr.io/s2a-open-technologies/entityguard:latest-rocm  # torch ROCm für AMD-GPUs
 ```
 
-Versions-Tags: `X.Y.Z`, `X.Y`, `X` (jeweils auch mit Suffix `-cpu`); `edge` / `edge-cpu` folgen dem `master`-Branch. Lokal bauen: `docker build --build-arg TORCH_VARIANT=cpu .`
+`latest` und `latest-cpu` gibt es für amd64 + arm64; das ROCm-Image nur für
+amd64, weil PyTorch keine arm64-ROCm-Wheels baut (es enthält derzeit
+`torch 2.16.0+rocm10.2`).
+
+AMD-GPU beim Start durchreichen (z. B. Strix Halo):
+
+```bash
+docker run -d -p 9500:9500 \
+  --device /dev/kfd --device /dev/dri \
+  --group-add video --group-add render \
+  -v entityguard-data:/app/data \
+  ghcr.io/s2a-open-technologies/entityguard:latest-rocm
+```
+
+Versions-Tags: `X.Y.Z`, `X.Y`, `X` (jeweils auch mit Suffix `-cpu`/`-rocm`);
+`edge`, `edge-cpu`, `edge-rocm` folgen dem `master`-Branch. Lokal bauen:
+`docker build --build-arg TORCH_VARIANT=cpu .` (bzw. `TORCH_VARIANT=rocm`).
 
 ---
 
