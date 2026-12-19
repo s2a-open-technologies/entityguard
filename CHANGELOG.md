@@ -12,6 +12,8 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.3.2] — 2026-12-19
+
 ### Security
 
 - Behebt die sechs Meldungen des Code-Scanners (CodeQL): Der Regex-Tester (`/admin/preview`) lief als `async def` mit unbegrenztem `re`, ein Muster wie `(a|aa)+$` konnte den ganzen Dienst einfrieren (ReDoS). Er läuft jetzt im Threadpool mit der `regex`-Engine (wie Presidio), 2 s Zeitlimit und Größenlimits und meldet nur noch die Fehlerposition statt der Ausnahme. Ein neu erzeugter API-Schlüssel steht nicht mehr in der URL (`?new_key=…`: Browserverlauf, Logs, Referer, einschleusbar per Link), sondern wird einmalig über eine Session-Flash angezeigt. Die Konstante für die Mindestlänge des Admin-Passworts heißt `_MIN_ADMIN_CREDENTIAL_LENGTH` (Fehlalarm bei „clear-text logging“).
@@ -435,7 +437,8 @@ section as the GitHub Release notes.
 - Keine sicherheitsrelevanten Änderungen in diesem Release. (Der Fail-Closed-
   Grundsatz von `/api/v1/entityguard/sanitize` ist unverändert.)
 
-[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.2...HEAD
+[1.3.2]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.2...v1.3.0
 [1.2.2]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.1...v1.2.2
