@@ -54,7 +54,7 @@ from backend.database.crud import (
     create_allowed_value, create_admin_user, create_api_key, create_context_word, create_entity,
     create_pattern,
     delete_admin_user, delete_allowed_value, delete_api_key, delete_context_word, delete_entity,
-    delete_pattern,
+    delete_pattern, disable_public_page, enable_public_page, get_public_page_state,
     get_admin_user, get_admin_user_by_username, get_admin_users, get_allowed_values,
     get_allowed_value_by_value, get_api_keys,
     get_api_key, get_audit_logs, get_context_word, get_context_words_by_entity, get_entities,
@@ -753,7 +753,9 @@ def sanitize_document_api(
     import base64
 
     import backend.views.anonymizer as anonymizer_module
-    from backend.components.document_sanitizer import DocumentSanitizerError, sanitize_document_bytes
+    from backend.components.document_sanitizer import (
+        DocumentSanitizerError, preview_payload, sanitize_document_bytes,
+    )
     from backend.config import (
         DOCUMENT_DPI,
         DOCUMENT_MAX_BYTES,
@@ -784,28 +786,7 @@ def sanitize_document_api(
             want_pdf=True,
             want_preview=True,
         )
-        return {
-            "pages": [
-                {
-                    "page": p.page,
-                    "source": p.source,
-                    "width": p.width,
-                    "height": p.height,
-                    "sanitized_text": p.sanitized_text,
-                    "redactions": p.redaction_boxes or [],
-                    "original_image_base64": base64.b64encode(p.original_jpeg).decode("ascii"),
-                    "sanitized_image_base64": base64.b64encode(p.image_png).decode("ascii"),
-                    "warnings": p.warnings,
-                }
-                for p in result.pages
-            ],
-            "mapping": result.mapping,
-            "page_count": result.page_count,
-            "text_layer_pages": result.text_layer_pages,
-            "ocr_pages": result.ocr_pages,
-            "latency_ms": result.latency_ms,
-            "sanitized_pdf_base64": base64.b64encode(result.pdf_bytes).decode("ascii"),
-        }
+        return preview_payload(result)
     except HTTPException:
         raise
     except DocumentSanitizerError as e:
@@ -814,6 +795,58 @@ def sanitize_document_api(
     except Exception as e:
         logger.error("Error in admin document sanitization: %s", e)
         raise HTTPException(status_code=500, detail="Security abort: Document sanitization failed")
+
+
+# ============================================================================
+# Public anonymisation page (live switch)
+# ============================================================================
+
+@admin_router.get("/public-page", response_class=HTMLResponse)
+async def public_page_settings(request: Request, user: dict = Depends(require_auth)):
+    """Show whether the public anonymisation page is live."""
+    from backend.config import PUBLIC_PAGE_RATE_LIMIT
+
+    db = SessionLocal()
+    try:
+        context = get_template_context(
+            request,
+            state=get_public_page_state(db),
+            rate_limit=PUBLIC_PAGE_RATE_LIMIT,
+            public_url=str(request.base_url).rstrip("/") + "/anonymisieren",
+        )
+        return templates.TemplateResponse(request, "public_page/settings.html", context)
+    finally:
+        db.close()
+
+
+@admin_router.post("/public-page")
+async def public_page_toggle(
+    request: Request,
+    enabled: Annotated[str, Form()] = "false",
+    user: dict = Depends(require_admin),
+):
+    """Switch the public page on (creates/re-activates its API key) or off."""
+    turn_on = enabled == "true"
+    db = SessionLocal()
+    try:
+        if turn_on:
+            key = enable_public_page(db)
+            summary = "Öffentliche Anonymisieren-Seite aktiviert"
+        else:
+            disable_public_page(db)
+            key = None
+            summary = "Öffentliche Anonymisieren-Seite deaktiviert"
+        state = get_public_page_state(db)
+        log_audit(
+            db, action="toggle", summary=summary,
+            actor_id=user["id"], actor_username=user["username"],
+            target_type="public_page",
+            target_label=(key.key_prefix if key else state["key_prefix"]),
+            ip_address=_client_ip(request),
+        )
+        return RedirectResponse(url="/admin/public-page", status_code=303)
+    finally:
+        db.close()
 
 
 # ============================================================================

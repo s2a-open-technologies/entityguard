@@ -7,11 +7,13 @@
 {% block content %}
 <div class="sanitize-wrap">
     <div class="page-header">
+        {% if public_mode %}
+        <img src="{{ asset_url('img/entityguard-logo.svg') }}" alt="EntityGuard" style="height: 2rem;">
+        {% endif %}
         <h1>Anonymisieren</h1>
         <div class="sanitize-mode-switch" role="tablist" aria-label="Modus">
             <button type="button" id="mode-text-btn" class="tab-btn active" role="tab" aria-selected="true">Text</button>
             <button type="button" id="mode-image-btn" class="tab-btn" role="tab" aria-selected="false">Dokument</button>
-            <span class="badge badge-warning" title="Bild- und Dokumenterkennung befinden sich in der Beta-Phase.">Beta</span>
         </div>
     </div>
 
@@ -20,11 +22,12 @@
         Fahre mit der Maus über einen Platzhalter, um den Originalwert zu sehen.
     </p>
     <p class="help-text" id="image-help" style="display: none;">
-        <strong>Beta:</strong> Die Bilderkennung befindet sich in der Beta-Phase. Ergebnisse bitte vor
-        der Weiterverwendung prüfen. Bild oder PDF laden &ndash; links siehst du das Original mit roten
+        Bilder oder PDFs laden (auch mehrere gleichzeitig) &ndash; links siehst du das Original mit roten
         Markierungen, rechts das redigierte Ergebnis. Bei PDFs entscheidet EntityGuard pro Seite selbst, ob die
         Textebene gelesen oder per OCR erkannt wird, und du blätterst durch die Seiten. Der erkannte Text wird
-        zusätzlich maskiert angezeigt.
+        zusätzlich maskiert angezeigt. Zusätzlich zum geschwärzten Download gibt es den maskierten Text
+        (Platzhalter statt Schwärzung) als Markdown, mehrere Dokumente als ZIP. Ergebnisse bitte vor der
+        Weiterverwendung prüfen.
     </p>
 
     <div id="text-mode">
@@ -57,6 +60,7 @@
                     <div class="sanitize-panel-actions">
                         <span id="status" class="sanitize-status" style="display: none;"></span>
                         <button type="button" id="copy-btn" class="btn btn-secondary btn-sm" style="display: none;">Kopieren</button>
+                        <button type="button" id="md-text-btn" class="btn btn-secondary btn-sm" style="display: none;" title="Maskierten Text als Markdown-Datei laden">Maskiert (.md)</button>
                     </div>
                 </div>
                 <div id="output-text" class="sanitize-output"></div>
@@ -78,12 +82,12 @@
                             <button type="button" id="page-next" class="btn btn-secondary btn-sm" aria-label="Nächste Seite">&rsaquo;</button>
                         </div>
                         <button type="button" id="load-image-btn" class="btn btn-secondary btn-sm">Datei laden</button>
-                        <input type="file" id="image-input" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" hidden>
+                        <input type="file" id="image-input" accept="image/png,image/jpeg,image/webp,application/pdf,.pdf" multiple hidden>
                         <button type="button" id="clear-image-btn" class="btn btn-secondary btn-sm">Leeren</button>
                     </div>
                 </div>
                 <div class="image-preview-wrap" id="image-original-wrap">
-                    <span class="image-placeholder" id="image-placeholder">Bild oder PDF hier ablegen (PNG, JPEG, WebP, PDF)</span>
+                    <span class="image-placeholder" id="image-placeholder">Bilder oder PDFs hier ablegen (PNG, JPEG, WebP, PDF) – auch mehrere</span>
                     <div class="image-stage" id="image-stage">
                         <img id="image-original" alt="Originalbild" style="display: none;">
                         <canvas id="image-overlay"></canvas>
@@ -107,9 +111,12 @@
                 <div class="sanitize-panel-header">
                     <h2 class="sanitize-panel-title">Redigiert</h2>
                     <div class="sanitize-panel-actions">
+                        <select id="doc-select" class="btn btn-secondary btn-sm" style="display: none; max-width: 14rem;" aria-label="Dokument wählen"></select>
                         <span id="image-status" class="sanitize-status" style="display: none;"></span>
                         <button type="button" id="ocr-text-btn" class="btn btn-secondary btn-sm" style="display: none;">Erkannter Text</button>
                         <button type="button" id="download-image-btn" class="btn btn-secondary btn-sm" style="display: none;">PNG laden</button>
+                        <button type="button" id="md-btn" class="btn btn-secondary btn-sm" style="display: none;" title="Maskierter Text als Markdown (Platzhalter statt Schwärzung)">Maskiert (.md)</button>
+                        <button type="button" id="md-zip-btn" class="btn btn-secondary btn-sm" style="display: none;" title="Alle Dokumente maskiert als ZIP">Alle maskiert (ZIP)</button>
                     </div>
                 </div>
                 <div class="image-preview-wrap" id="image-redacted-wrap">
@@ -117,6 +124,9 @@
                     <img id="image-redacted" alt="Redigiertes Bild" style="display: none;">
                 </div>
                 <div class="image-panel-foot">
+                    <label id="mapping-opt" class="checkbox-label" style="display: none;" title="Zusätzliche Datei mit den Originalwerten im Klartext">
+                        <input type="checkbox" id="mapping-check"> Mapping mitladen (enthält Klartext)
+                    </label>
                     <div id="image-meta" class="image-meta"></div>
                     <div id="image-chips" class="tags" style="display: none;"></div>
                 </div>
@@ -140,6 +150,7 @@
     <div class="image-zoom-frame" id="image-zoom-frame"></div>
 </div>
 
+<script src="{{ asset_url('js/eg-docs.js') }}"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const inputPanel = document.getElementById('input-panel');
@@ -152,6 +163,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const statusEl = document.getElementById('status');
     const copyBtn = document.getElementById('copy-btn');
     const typeChips = document.getElementById('type-chips');
+    const mdTextBtn = document.getElementById('md-text-btn');
     const dropOverlay = document.getElementById('drop-overlay');
 
     const textMode = document.getElementById('text-mode');
@@ -188,6 +200,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const pagePrev = document.getElementById('page-prev');
     const pageNext = document.getElementById('page-next');
     const pageLabel = document.getElementById('page-label');
+    const docSelect = document.getElementById('doc-select');
+    const mdBtn = document.getElementById('md-btn');
+    const mdZipBtn = document.getElementById('md-zip-btn');
+    const mappingOpt = document.getElementById('mapping-opt');
+    const mappingCheck = document.getElementById('mapping-check');
+    let docs = [];             // [{ name, isPdf, data | null, error | null }] of the current batch
+    let docIndex = 0;
     let pdfState = null;       // { data, index } while a PDF result is shown
     let downloadKind = 'png';  // 'png' (image) or 'pdf' (document)
 
@@ -335,6 +354,7 @@ document.addEventListener('DOMContentLoaded', function() {
             setOutputEmpty();
             typeChips.style.display = 'none';
             copyBtn.style.display = 'none';
+            mdTextBtn.style.display = 'none';
             hideStatus();
             return;
         }
@@ -343,7 +363,7 @@ document.addEventListener('DOMContentLoaded', function() {
         showStatus('Analysiert ...', false, true);
 
         try {
-            const response = await fetch('/admin/sanitize/api', {
+            const response = await fetch({{ (text_api_url | default('/admin/sanitize/api')) | tojson }}, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ text: text })
@@ -358,6 +378,7 @@ document.addEventListener('DOMContentLoaded', function() {
             renderOutput(lastSanitized, data.mapping || {});
             renderChips(data.mapping || {});
             copyBtn.style.display = 'inline-flex';
+            mdTextBtn.style.display = 'inline-flex';
 
             const count = Object.keys(data.mapping || {}).length;
             if (count === 0) {
@@ -392,11 +413,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     const SOURCE_LABELS = { 'text-layer': 'Textebene', 'ocr': 'OCR', 'no-text': 'kein Text' };
-
-    function base64ToBlobUrl(b64, type) {
-        const bytes = Uint8Array.from(atob(b64), function(c) { return c.charCodeAt(0); });
-        return URL.createObjectURL(new Blob([bytes], { type: type }));
-    }
 
     function showPdfPage(index) {
         if (!pdfState) return;
@@ -444,10 +460,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    async function loadDocument(file) {
-        clearImageError();
-        const isPdfFile = isPdf(file);
-        const seq = ++imageRequestSeq;
+    function resetImageView() {
         pdfState = null;
         pageNav.style.display = 'none';
         imagePlaceholder.style.display = 'none';
@@ -458,35 +471,93 @@ document.addEventListener('DOMContentLoaded', function() {
         imageChips.style.display = 'none';
         downloadImageBtn.style.display = 'none';
         ocrTextBtn.style.display = 'none';
-        showImageStatus('Analysiert ...', false, true);
+    }
 
+    async function fetchDocument(file) {
         const formData = new FormData();
         formData.append('file', file);
-        try {
-            const response = await fetch('/admin/sanitize/api/document', { method: 'POST', body: formData });
-            if (!response.ok) {
-                let detail = 'Server antwortete mit Status ' + response.status;
-                try {
-                    const errorData = await response.json();
-                    if (errorData && errorData.detail) detail = errorData.detail;
-                } catch (ignored) {}
-                throw new Error(detail);
+        const response = await fetch({{ (doc_api_url | default('/admin/sanitize/api/document')) | tojson }}, { method: 'POST', body: formData });
+        if (!response.ok) {
+            let detail = 'Server antwortete mit Status ' + response.status;
+            try {
+                const errorData = await response.json();
+                if (errorData && errorData.detail) detail = errorData.detail;
+            } catch (ignored) {}
+            throw new Error(detail);
+        }
+        return response.json();
+    }
+
+    function showDoc(index) {
+        const doc = docs[index];
+        if (!doc) return;
+        docIndex = index;
+        docSelect.value = String(index);
+        resetImageView();
+        if (!doc.data) {
+            imagePlaceholder.style.display = '';
+            showImageStatus('Fehler: ' + doc.error, true, false);
+            return;
+        }
+        pdfState = { data: doc.data, index: 0 };
+        pageNav.style.display = doc.data.page_count > 1 ? 'inline-flex' : 'none';
+        downloadKind = doc.isPdf ? 'pdf' : 'png';
+        downloadImageBtn.textContent = doc.isPdf ? 'PDF laden' : 'PNG laden';
+        downloadImageBtn.style.display = 'inline-flex';
+        ocrTextBtn.style.display = 'inline-flex';
+        renderChipsInto(imageChips, doc.data.mapping || {});
+        showPdfPage(0);
+        const count = Object.keys(doc.data.mapping || {}).length;
+        showImageStatus(count + (count === 1 ? ' Stelle geschwärzt' : ' Stellen geschwärzt'), false, false);
+    }
+
+    function refreshBatchControls() {
+        const ok = docs.filter(function(d) { return d.data; });
+        docSelect.replaceChildren();
+        docs.forEach(function(d, i) {
+            const opt = document.createElement('option');
+            opt.value = String(i);
+            opt.textContent = (d.data ? '' : '\u26a0 ') + d.name;
+            docSelect.appendChild(opt);
+        });
+        docSelect.style.display = docs.length > 1 ? '' : 'none';
+        mdBtn.style.display = ok.length ? 'inline-flex' : 'none';
+        mdZipBtn.style.display = ok.length > 1 ? 'inline-flex' : 'none';
+        mappingOpt.style.display = ok.length ? '' : 'none';
+    }
+
+    // Documents are sent one after another: limits and fail-closed apply per file,
+    // a failing file does not stop the others.
+    async function loadDocuments(files) {
+        clearImageError();
+        const seq = ++imageRequestSeq;
+        docs = [];
+        docIndex = 0;
+        resetImageView();
+        refreshBatchControls();
+        for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            showImageStatus('Analysiert ' + (i + 1) + '/' + files.length + ': ' + file.name, false, true);
+            const doc = { name: file.name, isPdf: isPdf(file), data: null, error: null };
+            try {
+                doc.data = await fetchDocument(file);
+            } catch (error) {
+                doc.error = error.message;
             }
-            const data = await response.json();
             if (seq !== imageRequestSeq) return;
-            pdfState = { data: data, index: 0 };
-            pageNav.style.display = data.page_count > 1 ? 'inline-flex' : 'none';
-            downloadKind = isPdfFile ? 'pdf' : 'png';
-            downloadImageBtn.textContent = isPdfFile ? 'PDF laden' : 'PNG laden';
-            downloadImageBtn.style.display = 'inline-flex';
-            ocrTextBtn.style.display = 'inline-flex';
-            renderChipsInto(imageChips, data.mapping || {});
-            showPdfPage(0);
-            const count = Object.keys(data.mapping || {}).length;
-            showImageStatus(count + (count === 1 ? ' Stelle geschwärzt' : ' Stellen geschwärzt'), false, false);
-        } catch (error) {
-            if (seq !== imageRequestSeq) return;
-            showImageStatus('Fehler: ' + error.message, true, false);
+            docs.push(doc);
+            refreshBatchControls();
+            if (docs.length === 1) showDoc(0);
+        }
+        const failed = docs.filter(function(d) { return !d.data; });
+        if (docs.length > 1) {
+            showImageStatus(
+                (docs.length - failed.length) + ' von ' + docs.length + ' Dokumenten verarbeitet' +
+                (failed.length ? ' \u2013 ' + failed.length + ' mit Fehler' : ''), failed.length > 0, false);
+            if (!docs[docIndex].data) {
+                const firstOk = docs.findIndex(function(d) { return d.data; });
+                if (firstOk >= 0) showDoc(firstOk);
+            }
         }
     }
 
@@ -585,19 +656,22 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    function loadImage(file) {
-        if (!file) return;
-        pdfState = null;
-        pageNav.style.display = 'none';
-        if (!isPdf(file) && !isAllowedImage(file)) {
-            showImageError('Nur PNG, JPEG, WebP und PDF werden unterstützt.');
-            return;
+    function loadImages(fileList) {
+        const files = Array.from(fileList || []);
+        if (!files.length) return;
+        const valid = files.filter(function(f) { return isPdf(f) || isAllowedImage(f); });
+        if (valid.length !== files.length) {
+            showImageError('Nur PNG, JPEG, WebP und PDF werden unterstützt.' +
+                (valid.length ? ' Andere Dateien wurden übersprungen.' : ''));
         }
-        loadDocument(file);
+        if (valid.length) loadDocuments(valid);
     }
 
     function clearImage() {
         imageRequestSeq++;
+        docs = [];
+        docIndex = 0;
+        refreshBatchControls();
         pdfState = null;
         pageNav.style.display = 'none';
         downloadKind = 'png';
@@ -621,11 +695,20 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     imageInput.addEventListener('change', function() {
-        loadImage(imageInput.files[0]);
+        loadImages(imageInput.files);
         imageInput.value = '';
     });
 
     clearImageBtn.addEventListener('click', clearImage);
+
+    docSelect.addEventListener('change', function() { showDoc(parseInt(docSelect.value, 10)); });
+    mdBtn.addEventListener('click', function() {
+        const doc = docs[docIndex];
+        if (doc && doc.data) EGDocs.downloadMarkdown([doc], mappingCheck.checked, false);
+    });
+    mdZipBtn.addEventListener('click', function() {
+        EGDocs.downloadMarkdown(docs.filter(function(d) { return d.data; }), mappingCheck.checked, true);
+    });
 
     pagePrev.addEventListener('click', function() { if (pdfState) showPdfPage(Math.max(0, pdfState.index - 1)); });
     pageNext.addEventListener('click', function() {
@@ -634,20 +717,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
     downloadImageBtn.addEventListener('click', function() {
         if (downloadKind === 'pdf' && pdfState) {
-            const url = base64ToBlobUrl(pdfState.data.sanitized_pdf_base64, 'application/pdf');
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = 'entityguard-redigiert.pdf';
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            setTimeout(function() { URL.revokeObjectURL(url); }, 10000);
+            EGDocs.download(EGDocs.baseName(docs[docIndex].name) + '.redigiert.pdf',
+                EGDocs.base64ToBlob(pdfState.data.sanitized_pdf_base64, 'application/pdf'));
             return;
         }
         if (!lastRedactedDataUri) return;
         const link = document.createElement('a');
         link.href = lastRedactedDataUri;
-        link.download = 'entityguard-redigiert.png';
+        link.download = (docs[docIndex] ? EGDocs.baseName(docs[docIndex].name) : 'entityguard') + '.redigiert.png';
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -671,7 +748,7 @@ document.addEventListener('DOMContentLoaded', function() {
         e.preventDefault();
         imageDragDepth = 0;
         imageDropOverlay.classList.remove('visible');
-        loadImage(e.dataTransfer.files[0]);
+        loadImages(e.dataTransfer.files);
     });
 
     loadFileBtn.addEventListener('click', function() {
@@ -713,6 +790,11 @@ document.addEventListener('DOMContentLoaded', function() {
         dragDepth = 0;
         dropOverlay.classList.remove('visible');
         loadFile(e.dataTransfer.files[0]);
+    });
+
+    mdTextBtn.addEventListener('click', function() {
+        if (!lastSanitized) return;
+        EGDocs.download('text.maskiert.md', new Blob([lastSanitized + '\n'], { type: 'text/markdown;charset=utf-8' }));
     });
 
     copyBtn.addEventListener('click', async function() {

@@ -51,6 +51,68 @@ def set_app_settings(db: Session, values: dict[str, str]) -> None:
 
 
 # ============================================================================
+# Public anonymisation page (live switch + its API key)
+# ============================================================================
+
+PUBLIC_PAGE_KEY_NAME = "Öffentliche Seite"
+_PUBLIC_ENABLED = "public_page_enabled"
+_PUBLIC_KEY_ID = "public_page_api_key_id"
+
+
+def get_public_page_key(db: Session) -> Optional[ApiKeyModel]:
+    """Return the API key row the public page is bound to, or None."""
+    raw = get_app_settings(db).get(_PUBLIC_KEY_ID)
+    if not raw or not raw.isdigit():
+        return None
+    return get_api_key(db, int(raw))
+
+
+def get_public_page_state(db: Session) -> dict:
+    """Live state of the public page.
+
+    ``live`` is true only while the switch is on **and** the bound API key
+    still exists and is active - deactivating or deleting the key in
+    /admin/api-keys takes the page offline immediately.
+    """
+    enabled = get_app_settings(db).get(_PUBLIC_ENABLED) == "true"
+    key = get_public_page_key(db)
+    return {
+        "enabled": enabled,
+        "live": bool(enabled and key and key.is_active),
+        "key_id": key.id if key else None,
+        "key_prefix": key.key_prefix if key else None,
+        "key_active": bool(key and key.is_active),
+    }
+
+
+def enable_public_page(db: Session) -> ApiKeyModel:
+    """Switch the public page on and make sure an active API key backs it.
+
+    The plaintext key is never kept (only its bcrypt hash, like every key);
+    the page runs server-side and needs only the key's row. An existing key
+    is re-activated, a missing one is created.
+    """
+    from backend.security import generate_api_key  # local: security imports crud
+
+    key = get_public_page_key(db)
+    if key is None:
+        _plaintext, prefix, key_hash = generate_api_key("public page")  # slug for the prefix (no umlauts)
+        key = create_api_key(db, PUBLIC_PAGE_KEY_NAME, prefix, key_hash)
+    elif not key.is_active:
+        set_api_key_active(db, key.id, True)
+    set_app_settings(db, {_PUBLIC_ENABLED: "true", _PUBLIC_KEY_ID: str(key.id)})
+    return key
+
+
+def disable_public_page(db: Session) -> None:
+    """Switch the public page off and deactivate its key."""
+    key = get_public_page_key(db)
+    if key is not None and key.is_active:
+        set_api_key_active(db, key.id, False)
+    set_app_settings(db, {_PUBLIC_ENABLED: "false"})
+
+
+# ============================================================================
 # Detector Model CRUD (transformer on/off switches)
 # ============================================================================
 

@@ -51,7 +51,7 @@ LLM. Siehe [`docs/pii.md`](pii.md) für den detaillierten Ablauf.
 | Nutzerkonto-Daten (Admin/Viewer, keine Patienten) | Benutzername, bcrypt-Passwort-Hash, Rolle | `admin_users` (SQLite) |
 | API-Zugangsdaten | App-Bezeichnung, key_prefix, bcrypt-Hash des Keys | `api_keys` (SQLite); Klartext nur einmalig beim Erzeugen |
 | Audit-Log | Wer/wann/was bei Konfigurationsänderungen und Logins | `audit_log` (SQLite, append-only) |
-| Trace-Metadaten (inhaltsfrei) | Quelle, Key-Präfix, Eingabelänge, Maskierungsanzahl, Latenz, Status, optional Input-HMAC | `request_trace` (SQLite), Retention `TRACE_RETENTION_DAYS` |
+| Trace-Metadaten (inhaltsfrei; Quellen u. a. `api-document`, `public-page`) | Quelle, Key-Präfix, Eingabelänge, Maskierungsanzahl, Latenz, Status, optional Input-HMAC | `request_trace` (SQLite), Retention `TRACE_RETENTION_DAYS` |
 
 ## Verarbeitungsschritte im Detail
 
