@@ -48,7 +48,6 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
             type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
-            type=edge,branch=master
 
       # Smoke-Test (amd64) vor dem Push: Container starten, /health prüfen
       - name: Build für Smoke-Test
@@ -77,7 +76,7 @@ jobs:
         with:
           context: .
           platforms: "${{ matrix.variant == 'rocm' && 'linux/amd64' || 'linux/amd64,linux/arm64' }}"
-          push: ${{ github.event_name != 'pull_request' }}
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: TORCH_VARIANT=${{ matrix.variant }}

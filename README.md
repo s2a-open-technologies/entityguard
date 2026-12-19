@@ -477,8 +477,7 @@ docker run -d -p 9500:9500 \
   ghcr.io/s2a-open-technologies/entityguard:latest-rocm
 ```
 
-Versions-Tags: `X.Y.Z`, `X.Y`, `X` (jeweils auch mit Suffix `-cpu`/`-rocm`);
-`edge`, `edge-cpu`, `edge-rocm` folgen dem `master`-Branch. Lokal bauen:
+Versions-Tags: `X.Y.Z`, `X.Y`, `X` (jeweils auch mit Suffix `-cpu`/`-rocm`). Lokal bauen:
 `docker build --build-arg TORCH_VARIANT=cpu .` (bzw. `TORCH_VARIANT=rocm`).
 
 ---
