@@ -12,6 +12,8 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.3.3] — 2026-12-19
+
 ### Fixed
 
 - CI: Pushes auf `master` veröffentlichen keine `edge`-/`edge-cpu`-/`edge-rocm`-Images mehr; `master` baut und testet nur noch. Images werden ausschließlich für `vX.Y.Z`-Tags gepusht.
@@ -443,7 +445,8 @@ section as the GitHub Release notes.
 - Keine sicherheitsrelevanten Änderungen in diesem Release. (Der Fail-Closed-
   Grundsatz von `/api/v1/entityguard/sanitize` ist unverändert.)
 
-[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.2...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/s2a-open-technologies/entityguard/compare/v1.2.2...v1.3.0
