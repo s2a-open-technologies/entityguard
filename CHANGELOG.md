@@ -12,6 +12,10 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+### Fixed
+
+- Docker-Build: Der Smoke-Test importiert `torch` jetzt zuerst und allein, damit bei der ROCm-Variante der echte Importfehler sichtbar wird (statt der Folgemeldung „torch can only be initialized once“).
+
 ## [1.3.2] — 2026-12-19
 
 ### Security
