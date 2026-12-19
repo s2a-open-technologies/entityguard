@@ -27,38 +27,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-# ROCm-Variante: AMD-GPU-Userland aus dem ROCm-APT-Repo nachrüsten.
-# Die +rocm-Wheels von PyTorch bündeln die ROCm-Bibliotheken nicht selbst;
-# ohne sie scheitert der torch-Import (libamdhip64, libMIOpen, librocblas, ...).
-# Das Repo bietet nur noble/jammy-Dists; die Pakete laufen nachweislich auch auf
-# Debian 13 (trixie). Repo-Version fest verdrahtet: die Sonames des 2.16.0+rocm
-# -Wheels passen zu 7.2.4 (libamdhip64.so.7, libroctx64.so.4, ...), neueres Repo
-# gibt es (Stand 12/2026) nicht. Nur amd64: ROCm-Wheels gibt es nicht für arm64.
-RUN if [ "$TORCH_VARIANT" = "rocm" ]; then \
-        curl -fsSL -o /usr/share/keyrings/rocm.gpg.asc https://repo.radeon.com/rocm/rocm.gpg.key && \
-        echo "deb [signed-by=/usr/share/keyrings/rocm.gpg.asc arch=amd64] https://repo.radeon.com/rocm/apt/7.2.4 noble main" \
-            > /etc/apt/sources.list.d/rocm.list && \
-        apt-get update && \
-        apt-get install -y --no-install-recommends \
-            hip-runtime-amd hsa-rocr rocblas hipblas hipblaslt hipfft hiprand \
-            hipsolver hipsparse hipsparselt miopen-hip rccl roctracer \
-            rocprofiler-register rocprofiler-sdk rocsolver amd-smi-lib \
-            openmp-extras-runtime \
-            && rm -rf /var/lib/apt/lists/* && \
-        # Die Libraries landen unter /opt/rocm-<version>/lib (libomp zusätzlich
-        # unter lib/llvm/lib) und liegen nicht im Standard-Lookup-Pfad; alle
-        # installierten Versionen registrieren.
-        for d in /opt/rocm-*/lib /opt/rocm-*/lib/llvm/lib; do \
-            if [ -d "$d" ]; then echo "$d" >> /etc/ld.so.conf.d/rocm.conf; fi; \
-        done; \
-        ldconfig; \
-    fi
-
 # uv installieren (gepinnt)
 COPY --from=ghcr.io/astral-sh/uv:0.8.11 /uv /uvx /bin/
 
 # Python-Abhängigkeiten installieren (nur Produktionsabhängigkeiten)
 COPY pyproject.toml uv.lock ./
+# ROCm: Das +rocm-Wheel deklariert seine ROCm-Bibliotheken als pip-Abhängigkeit
+# (rocm[libraries,device-all], triton-rocm); deshalb hier MIT Abhängigkeiten installieren.
 # cpu/rocm tauschen torch nach uv sync gegen die Variante aus und räumen die
 # CUDA-/Triton-Reste aus dem Lockfile wieder weg (sonst lägen sie im Image).
 # RapidOCR auf CUDA/ROCm nutzt torch; dessen .pth-Modelle sind nicht im Wheel und
@@ -69,12 +44,13 @@ RUN uv sync --frozen --no-dev && \
         uv pip install --python /app/.venv/bin/python --reinstall --no-deps torch \
             --index-url https://download.pytorch.org/whl/cpu; \
     elif [ "$TORCH_VARIANT" = "rocm" ]; then \
-        uv pip install --python /app/.venv/bin/python --reinstall --no-deps torch \
-            --index-url https://download.pytorch.org/whl/rocm10.2; \
+        uv pip install --python /app/.venv/bin/python --reinstall-package torch torch \
+            --index-url https://download.pytorch.org/whl/rocm10.2 \
+            --extra-index-url https://pypi.org/simple; \
     fi && \
     if [ "$TORCH_VARIANT" != "default" ]; then \
         uv pip uninstall --python /app/.venv/bin/python \
-            $(/app/.venv/bin/python -c "import importlib.metadata as m; print(' '.join(sorted(d.metadata['Name'] for d in m.distributions() if d.metadata['Name'].lower().startswith(('nvidia-', 'triton', 'cuda-')))))") \
+            $(/app/.venv/bin/python -c "import importlib.metadata as m; print(' '.join(sorted(d.metadata['Name'] for d in m.distributions() if d.metadata['Name'].lower().startswith(('nvidia-', 'triton', 'cuda-')) and d.metadata['Name'].lower()!='triton-rocm')))") \
             2>/dev/null || true; \
     fi && \
     if [ "$TORCH_VARIANT" != "cpu" ]; then \
