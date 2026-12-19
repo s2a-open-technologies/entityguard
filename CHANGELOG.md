@@ -14,7 +14,7 @@ section as the GitHub Release notes.
 
 ### Fixed
 
-- Docker (ROCm): torch-Import scheiterte mit `libhipfile.so.0 not found`. Das `+rocm10.2`-Wheel bringt seine ROCm-Bibliotheken über die pip-Abhängigkeit `rocm[libraries,device-all]` mit; sie wurde wegen `--no-deps` nie installiert, und die per apt nachgerüsteten ROCm-7.2.4-Pakete passten nicht zu ROCm 10.2. torch wird jetzt mit Abhängigkeiten installiert, der apt-Block entfällt, und der Aufräumschritt behält `triton-rocm`.
+- Docker (ROCm): torch-Import scheiterte mit `libhipfile.so.0 not found`. Das `+rocm10.2`-Wheel bringt seine ROCm-Bibliotheken über die pip-Abhängigkeit `rocm[libraries,device-all]` mit; sie wurde wegen `--no-deps` nie installiert, und die per apt nachgerüsteten ROCm-7.2.4-Pakete passten nicht zu ROCm 10.2. `rocm` wird jetzt per pip nur für die GPU-Familien gfx11xx und neuer (RDNA3/3.5/4) installiert statt `device-all` (deutlich kleineres Image, ältere GPUs wie gfx10xx/gfx9xx werden nicht mehr unterstützt). Der apt-Block entfällt, und der Aufräumschritt behält `triton-rocm`.
 - Docker-Build: Der Smoke-Test importiert `torch` jetzt zuerst und allein, damit bei der ROCm-Variante der echte Importfehler sichtbar wird (statt der Folgemeldung „torch can only be initialized once“).
 
 ## [1.3.2] — 2026-12-19
