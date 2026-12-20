@@ -12,6 +12,8 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+## [1.3.4] — 2026-12-20
+
 ### Changed
 
 - Admin-UI: Die GPU-Anzeige nennt das Backend und die Karte (z. B. „GPU erkannt (ROCm: AMD Radeon 8060S Graphics)“) statt pauschal „CUDA-GPU“; die OCR-Einstellungen sprechen von „GPU (CUDA/ROCm)“.
@@ -457,7 +459,8 @@ section as the GitHub Release notes.
 - Keine sicherheitsrelevanten Änderungen in diesem Release. (Der Fail-Closed-
   Grundsatz von `/api/v1/entityguard/sanitize` ist unverändert.)
 
-[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.4...HEAD
+[1.3.4]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.3...v1.3.4
 [1.3.3]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/s2a-open-technologies/entityguard/compare/v1.3.0...v1.3.1
