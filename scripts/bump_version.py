@@ -18,8 +18,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 # Bump the canonical app version in pyproject.toml. The root package.json
 # is Tailwind build tooling only and keeps its own version - it is not
-# synced. The FastAPI app reads its version string directly from here via
-# main.py's hard-coded fallback, so pyproject.toml is the single source.
+# synced. pyproject.toml is the single source; the script mirrors it into
+# main.py's FastAPI ``version=`` and refreshes uv.lock (``uv lock``).
 #
 # Usage:
 #     uv run python scripts/bump_version.py --current       # print current version
@@ -42,6 +42,8 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = PROJECT_ROOT / "pyproject.toml"
 CHANGELOG = PROJECT_ROOT / "CHANGELOG.md"
+MAIN_PY = PROJECT_ROOT / "main.py"
+UV_LOCK = PROJECT_ROOT / "uv.lock"
 REPO_URL = "https://github.com/s2a-open-technologies/entityguard"
 
 VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
@@ -97,6 +99,29 @@ def write_pyproject_version(new_version: str) -> None:
     PYPROJECT.write_text(updated, encoding="utf-8")
 
 
+def write_main_version(new_version: str) -> None:
+    """Update the FastAPI ``version=`` mirror in main.py.
+
+    Raises:
+        ValueError: If main.py has no ``version="X.Y.Z"`` argument.
+    """
+    text = MAIN_PY.read_text(encoding="utf-8")
+    updated, count = re.subn(
+        r'(\bversion=")\d+\.\d+\.\d+(")',
+        rf"\g<1>{new_version}\g<2>",
+        text,
+        count=1,
+    )
+    if not count:
+        raise ValueError('main.py: no version="X.Y.Z" found to update')
+    MAIN_PY.write_text(updated, encoding="utf-8")
+
+
+def refresh_lockfile() -> None:
+    """Let uv rewrite the project's own version entry in uv.lock."""
+    subprocess.run(["uv", "lock"], cwd=PROJECT_ROOT, check=True)
+
+
 def update_changelog(current: str, new_version: str) -> bool:
     """Move the "[Unreleased]" CHANGELOG section under a new version heading.
 
@@ -142,7 +167,7 @@ def update_changelog(current: str, new_version: str) -> bool:
 
 def commit_and_tag(new_version: str, changelog_updated: bool) -> None:
     """Commit the version bump and create a git tag."""
-    files = [str(PYPROJECT)]
+    files = [str(PYPROJECT), str(MAIN_PY), str(UV_LOCK)]
     if changelog_updated:
         files.append(str(CHANGELOG))
     subprocess.run(["git", "add", *files], cwd=PROJECT_ROOT, check=True)
@@ -187,6 +212,8 @@ def main() -> None:
     new_version = compute_new_version(current, args.target)
 
     write_pyproject_version(new_version)
+    write_main_version(new_version)
+    refresh_lockfile()
     changelog_updated = update_changelog(current, new_version)
     if not changelog_updated:
         print(

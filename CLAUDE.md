@@ -25,4 +25,4 @@ Config lives in SQLite and is only picked up after the analyzer is rebuilt (`/ap
 - Do not kill or restart the user's dev server without asking; Python changes need a manual restart, templates/static do not.
 - Never edit `frontend/static/css/admin.css` (generated) or migrations older than `013`.
 - Add every change to `CHANGELOG.md` under `[Unreleased]` as part of the work.
-- When bumping the version, also update the manual `version=` mirror in `main.py` (`scripts/bump_version.py` does not touch it); do this before pushing the tag.
+- `scripts/bump_version.py` updates `pyproject.toml`, the `version=` mirror in `main.py`, `uv.lock` and `CHANGELOG.md` in one go; with `--commit` all four land in the bump commit before the tag.

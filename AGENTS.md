@@ -106,7 +106,7 @@ Service listens on `http://localhost:9500` (`main.py` hardcodes the port).
 ## Releases / Changelog
 
 - All notable changes go into `CHANGELOG.md` under `[Unreleased]` as part of the work, not afterwards.
-- Canonical version is `pyproject.toml`. **`main.py`'s FastAPI `version=` is a manual mirror — update it alongside the bump.** Root `package.json` is Tailwind tooling with its own version; never sync it.
+- Canonical version is `pyproject.toml`. `scripts/bump_version.py` also rewrites `main.py`'s FastAPI `version=` mirror and refreshes `uv.lock`; all of them are part of the bump commit. Root `package.json` is Tailwind tooling with its own version; never sync it.
 - Release: ensure `[Unreleased]` has bullets, run `uv run python scripts/bump_version.py minor --commit` (or `patch`/`major`), then `git push && git push --tags`. The tag triggers `.github/workflows/release.yml`, which extracts the CHANGELOG section for the GitHub Release.
 - Never create tags/releases manually; the script + workflow are the single path.
 
