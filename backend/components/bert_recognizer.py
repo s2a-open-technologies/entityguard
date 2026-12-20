@@ -101,6 +101,7 @@ DEFAULT_REGISTRY_KEY = "transformer_ner_fhswf"
 # Cached CUDA availability for the admin UI's live GPU status. Importing
 # torch is expensive (~seconds), so this is resolved lazily on first call.
 _gpu_available: Optional[bool] = None
+_gpu_label: str = ""
 
 
 STRIDE_TOKENS = 64
@@ -117,14 +118,28 @@ def gpu_available() -> bool:
     Returns:
         bool: True if torch can run on CUDA, False otherwise.
     """
-    global _gpu_available
+    global _gpu_available, _gpu_label
     if _gpu_available is None:
         try:
             import torch
             _gpu_available = bool(torch.cuda.is_available())
+            if _gpu_available:
+                # ROCm-Builds melden sich ebenfalls über die CUDA-API; torch.version.hip
+                # unterscheidet sie von echtem CUDA.
+                backend = "ROCm" if getattr(torch.version, "hip", None) else "CUDA"
+                try:
+                    _gpu_label = f"{backend}: {torch.cuda.get_device_name(0)}"
+                except Exception:
+                    _gpu_label = backend
         except Exception:
             _gpu_available = False
     return _gpu_available
+
+
+def gpu_label() -> str:
+    """Return e.g. "ROCm: AMD Radeon 8060S Graphics" for the admin UI ("" without GPU)."""
+    gpu_available()
+    return _gpu_label
 
 
 def resolve_registry_entry(model_name: Optional[str] = None) -> tuple[str, Dict[str, str]]:

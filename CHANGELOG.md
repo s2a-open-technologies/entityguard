@@ -12,6 +12,18 @@ section as the GitHub Release notes.
 
 ## [Unreleased]
 
+### Changed
+
+- Admin-UI: Die GPU-Anzeige nennt das Backend und die Karte (z. B. „GPU erkannt (ROCm: AMD Radeon 8060S Graphics)“) statt pauschal „CUDA-GPU“; die OCR-Einstellungen sprechen von „GPU (CUDA/ROCm)“.
+
+### Fixed
+
+- Docker (ROCm): Die Admin-UI meldete „Keine CUDA-GPU erkannt“, obwohl `/dev/kfd` durchgereicht war. Der Entrypoint wechselte mit `setpriv --init-groups` auf uid 10001 und verwarf dabei die per `group_add` übergebenen Gruppen (`render`/`video`); der App-Prozess durfte `/dev/kfd` nicht öffnen. Die übergebenen Gruppen (außer root) bleiben jetzt erhalten.
+
+### Changed
+
+- `scripts/bump_version.py` zieht jetzt auch die `version=`-Angabe in `main.py` und `uv.lock` nach und nimmt beides in den Bump-Commit auf, damit Tag, Code und Lockfile übereinstimmen.
+
 ## [1.3.3] — 2026-12-19
 
 ### Fixed

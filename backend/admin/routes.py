@@ -33,7 +33,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from backend.components.bert_recognizer import BERT_MODEL_REGISTRY, gpu_available
+from backend.components.bert_recognizer import BERT_MODEL_REGISTRY, gpu_available, gpu_label
 from backend.components.cstm_analyzer import CustomAnalyzer, release_gpu_memory
 from backend.components.ocr import available_engines, clear_ocr_cache
 from backend.ocr_settings import (
@@ -1363,7 +1363,7 @@ async def list_models(request: Request, user: dict = Depends(require_auth)):
                 "gpu_recommended": bool(entry.get("gpu_recommended")),
             })
         context = get_template_context(
-            request, models=models, gpu_available=gpu_available(), env_models=MODELS_FROM_ENV,
+            request, models=models, gpu_available=gpu_available(), gpu_label=gpu_label(), env_models=MODELS_FROM_ENV,
         )
         return templates.TemplateResponse(request, "models/list.html", context)
     finally:

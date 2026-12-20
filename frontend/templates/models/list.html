@@ -16,9 +16,9 @@
 
 <div class="alert {% if gpu_available %}alert-success{% else %}alert-error{% endif %}">
     {% if gpu_available %}
-    CUDA-GPU erkannt - alle Modelle laufen mit voller Geschwindigkeit.
+    GPU erkannt ({{ gpu_label }}) - alle Modelle laufen mit voller Geschwindigkeit.
     {% else %}
-    Keine CUDA-GPU erkannt - als "GPU empfohlen" markierte Modelle funktionieren, laufen auf CPU aber
+    Keine GPU (CUDA/ROCm) erkannt - als "GPU empfohlen" markierte Modelle funktionieren, laufen auf CPU aber
     deutlich langsamer (siehe jeweilige Beschreibung).
     {% endif %}
 </div>

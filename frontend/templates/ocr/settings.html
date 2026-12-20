@@ -59,7 +59,7 @@
             <option value="tesseract" {% if values.ocr_engine == 'tesseract' %}selected{% endif %}>Tesseract (CPU)</option>
             <option value="rapidocr" {% if values.ocr_engine == 'rapidocr' %}selected{% endif %}>RapidOCR (CPU/GPU)</option>
         </select>
-        <small>Bei <code>auto</code> wird RapidOCR nur mit verfügbarer CUDA-GPU genutzt, sonst Tesseract.</small>
+        <small>Bei <code>auto</code> wird RapidOCR nur mit verfügbarer GPU (CUDA oder ROCm) genutzt, sonst Tesseract.</small>
         {% if 'ocr_engine' in env_overrides %}<small>Per {{ env_names.ocr_engine }} überschrieben.</small>{% endif %}
     </div>
 
@@ -69,9 +69,9 @@
         <select id="ocr_device" name="ocr_device" {% if 'ocr_device' in env_overrides %}disabled{% endif %}>
             <option value="auto" {% if values.ocr_device == 'auto' %}selected{% endif %}>Automatisch</option>
             <option value="cpu" {% if values.ocr_device == 'cpu' %}selected{% endif %}>CPU</option>
-            <option value="cuda" {% if values.ocr_device == 'cuda' %}selected{% endif %}>CUDA</option>
+            <option value="cuda" {% if values.ocr_device == 'cuda' %}selected{% endif %}>GPU (CUDA/ROCm)</option>
         </select>
-        <small>Ist CUDA angefordert, aber nicht verfügbar, wird auf Tesseract zurückgefallen.</small>
+        <small>Ist die GPU angefordert, aber nicht verfügbar, wird auf Tesseract zurückgefallen.</small>
         {% if 'ocr_device' in env_overrides %}<small>Per {{ env_names.ocr_device }} überschrieben.</small>{% endif %}
     </div>
 
